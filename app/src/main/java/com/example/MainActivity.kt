@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.telemetry.DeveloperTelemetryManager
 import com.example.ui.screens.MainAppScreen
 import com.example.ui.theme.LiquidGlassOpticsConfig
 import com.example.ui.theme.LiquidGlassTheme
@@ -40,6 +41,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DeveloperTelemetryManager.installUncaughtExceptionHandler(applicationContext)
         pendingLaunchIntent = intent
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),

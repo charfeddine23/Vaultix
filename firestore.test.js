@@ -746,3 +746,203 @@ test("vaultix/state web vault: owner-only CRUD, strict AES-GCM envelope, and sec
   );
 });
 
+test("Developer console: app_config/developer bootstrap, transfer, unverified denial, and hidden email", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const unverifiedDevDb = testEnv.authenticatedContext("dev_unverified", {
+    email: "charfeddine23aa@gmail.com",
+    email_verified: false,
+  }).firestore();
+  const devDb = testEnv.authenticatedContext("dev_uid_1", {
+    email: "Charfeddine23aa@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const newDevDb = testEnv.authenticatedContext("dev_uid_2", {
+    email: "newdev@example.com",
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Unauthenticated, regular user, and unverified email are denied even before doc exists
+  await assertFails(unauthDb.collection("app_config").doc("developer").get());
+  await assertFails(aliceDb.collection("app_config").doc("developer").get());
+  await assertFails(unverifiedDevDb.collection("app_config").doc("developer").get());
+  await assertFails(
+    aliceDb.collection("app_config").doc("developer").set({
+      developerEmail: "alice@example.com",
+      updatedByUid: ALICE_UID,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    unverifiedDevDb.collection("app_config").doc("developer").set({
+      developerEmail: "charfeddine23aa@gmail.com",
+      updatedByUid: "dev_unverified",
+      updatedAt: now,
+    })
+  );
+
+  // Verified initial developer can check missing doc and bootstrap with lowercase initial email
+  await assertSucceeds(devDb.collection("app_config").doc("developer").get());
+  await assertSucceeds(
+    devDb.collection("app_config").doc("developer").set({
+      developerEmail: "charfeddine23aa@gmail.com",
+      updatedByUid: "dev_uid_1",
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(devDb.collection("app_config").doc("developer").get());
+  await assertFails(devDb.collection("app_config").get());
+  await assertFails(aliceDb.collection("app_config").doc("developer").get());
+  await assertFails(newDevDb.collection("app_config").doc("developer").get());
+
+  // Invalid email format or uppercase rejected
+  await assertFails(
+    devDb.collection("app_config").doc("developer").update({
+      developerEmail: "NEWDEV@EXAMPLE.COM",
+      updatedByUid: "dev_uid_1",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    devDb.collection("app_config").doc("developer").update({
+      developerEmail: "not-an-email",
+      updatedByUid: "dev_uid_1",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Transfer developer email -> old email immediately loses access, new verified email gains it
+  await assertSucceeds(
+    devDb.collection("app_config").doc("developer").update({
+      developerEmail: "newdev@example.com",
+      updatedByUid: "dev_uid_1",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(devDb.collection("app_config").doc("developer").get());
+  await assertSucceeds(newDevDb.collection("app_config").doc("developer").get());
+  await assertFails(newDevDb.collection("app_config").doc("developer").delete());
+});
+
+test("app_users & app_error_reports: zero-PII user counting and write-only crash reporting", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const devDb = testEnv.authenticatedContext("dev_uid_1", {
+    email: "charfeddine23aa@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const created = new Date(Date.now() - 5000);
+
+  // Seed developer config
+  await assertSucceeds(
+    devDb.collection("app_config").doc("developer").set({
+      developerEmail: "charfeddine23aa@gmail.com",
+      updatedByUid: "dev_uid_1",
+      updatedAt: created,
+    })
+  );
+
+  // app_users: owners write/read their own zero-PII record; cannot include PII; cannot list others
+  await assertSucceeds(
+    aliceDb.collection("app_users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      appVersion: "1.0.3",
+      createdAt: created,
+      lastSeenAt: created,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("app_users").doc(ALICE_UID).update({
+      appVersion: "1.0.4",
+      lastSeenAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    bobDb.collection("app_users").doc(BOB_UID).set({
+      userId: BOB_UID,
+      email: "bob@example.com",
+      appVersion: "1.0.3",
+      createdAt: created,
+      lastSeenAt: created,
+    })
+  );
+  await assertFails(aliceDb.collection("app_users").get());
+  await assertFails(aliceDb.collection("app_users").doc(BOB_UID).get());
+  await assertFails(unauthDb.collection("app_users").get());
+  await assertSucceeds(devDb.collection("app_users").get());
+
+  // app_error_reports: authenticated user can create OPEN report only; cannot read/list/update/delete
+  const validReport = {
+    userId: ALICE_UID,
+    errorType: "IllegalStateException",
+    message: "Sanitized sync failure",
+    stackTrace: "at com.example.cloud.VaultixCloudRepository.sync(Source.kt:42)",
+    source: "CLOUD_SYNC",
+    screen: "cards",
+    appVersion: "1.0.4",
+    androidVersion: "14",
+    deviceModel: "Samsung SM-A546B",
+    fingerprint: "a1b2c3d4e5f6",
+    status: "OPEN",
+    createdAt: created,
+    updatedAt: created,
+  };
+
+  await assertFails(unauthDb.collection("app_error_reports").doc("err_unauth").set(validReport));
+  await assertFails(
+    aliceDb.collection("app_error_reports").doc("err_spoof").set({
+      ...validReport,
+      userId: BOB_UID,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("app_error_reports").doc("err_resolved").set({
+      ...validReport,
+      status: "RESOLVED",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("app_error_reports").doc("err_extra").set({
+      ...validReport,
+      smsBody: "secret raw sms",
+    })
+  );
+
+  await assertSucceeds(aliceDb.collection("app_error_reports").doc("err_1").set(validReport));
+  await assertFails(aliceDb.collection("app_error_reports").doc("err_1").get());
+  await assertFails(aliceDb.collection("app_error_reports").get());
+  await assertFails(
+    aliceDb.collection("app_error_reports").doc("err_1").update({
+      status: "RESOLVED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(aliceDb.collection("app_error_reports").doc("err_1").delete());
+
+  // Verified developer can list, resolve, and delete reports (cannot tamper message)
+  await assertSucceeds(devDb.collection("app_error_reports").get());
+  await assertSucceeds(
+    devDb.collection("app_error_reports").doc("err_1").update({
+      status: "RESOLVED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    devDb.collection("app_error_reports").doc("err_1").update({
+      message: "tampered",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertSucceeds(devDb.collection("app_error_reports").doc("err_1").delete());
+});

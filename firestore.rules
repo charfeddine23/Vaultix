@@ -24,6 +24,60 @@ service cloud.firestore {
              (!('createdAt' in existingData) || existingData.createdAt == null || incomingData.createdAt == existingData.createdAt);
     }
 
+    function isVerifiedAuth() {
+      return request.auth != null &&
+             request.auth.token.email is string &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isInitialDeveloperEmail(email) {
+      return email.lower() == 'charfeddine23aa@gmail.com';
+    }
+
+    function isValidDeveloperEmail(email) {
+      return email is string &&
+             email.size() >= 5 &&
+             email.size() <= 254 &&
+             email == email.lower() &&
+             email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isDeveloper() {
+      let devPath = /databases/$(database)/documents/app_config/developer;
+      return isVerifiedAuth() && (
+        (exists(devPath) && get(devPath).data.developerEmail is string && request.auth.token.email.lower() == get(devPath).data.developerEmail.lower()) ||
+        (!exists(devPath) && isInitialDeveloperEmail(request.auth.token.email))
+      );
+    }
+
+    function isValidAppUser(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.appVersion is string &&
+             data.appVersion.size() >= 1 &&
+             data.appVersion.size() <= 32 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.lastSeenAt);
+    }
+
+    function isValidErrorReportCreate(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.errorType is string && data.errorType.size() >= 1 && data.errorType.size() <= 120 &&
+             data.message is string && data.message.size() <= 600 &&
+             data.stackTrace is string && data.stackTrace.size() <= 3500 &&
+             data.source in ['CRASH', 'HANDLED', 'CLOUD_SYNC'] &&
+             data.screen is string && data.screen.size() <= 80 &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+             data.androidVersion is string && data.androidVersion.size() <= 32 &&
+             data.deviceModel is string && data.deviceModel.size() <= 80 &&
+             data.fingerprint is string && data.fingerprint.size() >= 1 && data.fingerprint.size() <= 64 &&
+             data.status == 'OPEN' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
     function isValidUserProfile(data, userId) {
       return data.userId is string &&
              data.userId == userId &&
@@ -663,6 +717,88 @@ service cloud.firestore {
 
         allow delete: if isOwner(userId);
       }
+    }
+
+    // Server-protected developer configuration: hidden from all regular users.
+    match /app_config/developer {
+      allow get: if isVerifiedAuth() && (
+        (resource != null && resource.data.developerEmail is string && request.auth.token.email.lower() == resource.data.developerEmail.lower()) ||
+        (resource == null && isInitialDeveloperEmail(request.auth.token.email))
+      );
+      allow list: if false;
+
+      allow create: if isVerifiedAuth() &&
+                       isInitialDeveloperEmail(request.auth.token.email) &&
+                       request.resource.data.keys().hasAll(['developerEmail', 'updatedByUid', 'updatedAt']) &&
+                       request.resource.data.keys().hasOnly(['developerEmail', 'updatedByUid', 'updatedAt']) &&
+                       isValidDeveloperEmail(request.resource.data.developerEmail) &&
+                       isInitialDeveloperEmail(request.resource.data.developerEmail) &&
+                       request.resource.data.updatedByUid == request.auth.uid &&
+                       isValidTimestamp(request.resource.data.updatedAt);
+
+      allow update: if isVerifiedAuth() &&
+                       resource.data.developerEmail is string &&
+                       request.auth.token.email.lower() == resource.data.developerEmail.lower() &&
+                       request.resource.data.keys().hasAll(['developerEmail', 'updatedByUid', 'updatedAt']) &&
+                       request.resource.data.keys().hasOnly(['developerEmail', 'updatedByUid', 'updatedAt']) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['developerEmail', 'updatedByUid', 'updatedAt']) &&
+                       isValidDeveloperEmail(request.resource.data.developerEmail) &&
+                       request.resource.data.updatedByUid == request.auth.uid &&
+                       isValidTimestamp(request.resource.data.updatedAt);
+
+      allow delete: if false;
+    }
+
+    // Zero-PII user presence records for developer-only aggregate user counts.
+    match /app_users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isDeveloper());
+      allow list: if isDeveloper();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       request.resource.data.keys().hasAll(['userId', 'appVersion', 'createdAt', 'lastSeenAt']) &&
+                       request.resource.data.keys().hasOnly(['userId', 'appVersion', 'createdAt', 'lastSeenAt']) &&
+                       isValidAppUser(request.resource.data, userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['appVersion', 'lastSeenAt']) &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.appVersion is string &&
+                       request.resource.data.appVersion.size() >= 1 &&
+                       request.resource.data.appVersion.size() <= 32 &&
+                       isValidTimestamp(request.resource.data.lastSeenAt);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Blind drop-box for sanitized crash/error reports. Users may only create OPEN reports; only the verified developer may read/update/delete.
+    match /app_error_reports/{reportId} {
+      allow get: if isDeveloper() && isValidId(reportId);
+      allow list: if isDeveloper();
+
+      allow create: if request.auth != null &&
+                       isValidId(reportId) &&
+                       request.resource.data.keys().hasAll([
+                         'userId', 'errorType', 'message', 'stackTrace', 'source',
+                         'screen', 'appVersion', 'androidVersion', 'deviceModel',
+                         'fingerprint', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'errorType', 'message', 'stackTrace', 'source',
+                         'screen', 'appVersion', 'androidVersion', 'deviceModel',
+                         'fingerprint', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidErrorReportCreate(request.resource.data);
+
+      allow update: if isDeveloper() &&
+                       isValidId(reportId) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                       request.resource.data.status in ['OPEN', 'RESOLVED'] &&
+                       isValidTimestamp(request.resource.data.updatedAt);
+
+      allow delete: if isDeveloper() && isValidId(reportId);
     }
   }
 }

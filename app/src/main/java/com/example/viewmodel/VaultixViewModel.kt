@@ -98,6 +98,12 @@ import com.example.cloud.CloudSyncUiState
 import com.example.cloud.CloudTransaction
 import com.example.cloud.CloudUserProfile
 import com.example.cloud.CloudVaultAssets
+import com.example.telemetry.DeveloperConsoleUiState
+import com.example.telemetry.DeveloperTelemetryManager
+import com.example.telemetry.DeveloperTelemetryRepository
+import com.example.telemetry.ErrorReportSource
+import com.example.telemetry.ErrorReportStatus
+import com.example.telemetry.ErrorSanitizer
 import com.example.cloud.CloudVaultSettings
 import com.example.cloud.CloudVaultSmsSync
 import com.example.cloud.DecryptedCloudVaultSecrets
@@ -981,6 +987,10 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
     private val _googleAuthState = MutableStateFlow<GoogleAuthUiState>(GoogleAuthUiState.SignedOut)
     val googleAuthState: StateFlow<GoogleAuthUiState> = _googleAuthState.asStateFlow()
 
+    private val _developerConsoleState = MutableStateFlow(DeveloperConsoleUiState())
+    val developerConsoleState: StateFlow<DeveloperConsoleUiState> = _developerConsoleState.asStateFlow()
+    private var lastVerifiedTelemetryUid: String? = null
+
     val googleDriveConfig: StateFlow<GoogleDriveAutoBackupConfig> = GoogleDriveBackupPrefs.observe(application)
 
     private val _savedQuickAccountActive = MutableStateFlow(
@@ -1297,6 +1307,16 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         val auth = firebaseAuth ?: return@lazy null
         runCatching {
             VaultixCloudRepository(
+                db = VaultixCloudRepository.resolveFirestore(getApplication()),
+                auth = auth
+            )
+        }.getOrNull()
+    }
+
+    private val developerTelemetryRepository: DeveloperTelemetryRepository? by lazy {
+        val auth = firebaseAuth ?: return@lazy null
+        runCatching {
+            DeveloperTelemetryRepository(
                 db = VaultixCloudRepository.resolveFirestore(getApplication()),
                 auth = auth
             )
@@ -4396,6 +4416,10 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 email = user.email.orEmpty(),
                 photoUrl = resolveUserPhotoUrl(user)
             )
+            if (lastVerifiedTelemetryUid != user.uid) {
+                lastVerifiedTelemetryUid = user.uid
+                runTelemetryBootstrapForUser()
+            }
             if (_storageRealm.value == StorageRealm.CLOUD_MEMORY &&
                 settings.value.hasLocalAccount &&
                 !_isRestoringCloudSession.value &&
@@ -4406,6 +4430,8 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 stopCloudProfileListener()
             }
         } else {
+            lastVerifiedTelemetryUid = null
+            _developerConsoleState.value = DeveloperConsoleUiState()
             stopCloudProfileListener()
             if (_googleAuthState.value is GoogleAuthUiState.SignedIn) {
                 _googleAuthState.value = GoogleAuthUiState.SignedOut
@@ -4520,6 +4546,15 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                             }
                             attempt = 0
                         } else {
+                            stepResult.exceptionOrNull()?.let { err ->
+                                DeveloperTelemetryManager.recordHandledError(
+                                    context = getApplication(),
+                                    errorType = err.javaClass.simpleName.ifBlank { "CloudSyncError" },
+                                    throwable = err,
+                                    source = ErrorReportSource.CLOUD_SYNC,
+                                    screen = "cloud_sync"
+                                )
+                            }
                             delay(retryDelays[attempt.coerceAtMost(retryDelays.lastIndex)])
                             if (attempt < retryDelays.lastIndex) {
                                 attempt++
@@ -8244,6 +8279,161 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 if (isAr) "تمت إزالة سجل الذهب"
                 else "Gold entry removed"
             )
+        }
+    }
+
+    private fun runTelemetryBootstrapForUser() {
+        val repo = developerTelemetryRepository ?: return
+        val expectedUid = firebaseAuth?.currentUser?.uid ?: return
+        _developerConsoleState.value = _developerConsoleState.value.copy(isCheckingAccess = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.registerUserPresence(APP_VERSION)
+            DeveloperTelemetryManager.flushQueuedReportsIfSignedIn(getApplication(), repo)
+            val verifiedEmail = repo.checkAndBootstrapDeveloperAccess()
+            if (firebaseAuth?.currentUser?.uid != expectedUid) return@launch
+            if (verifiedEmail != null) {
+                _developerConsoleState.value = _developerConsoleState.value.copy(
+                    isCheckingAccess = false,
+                    isDeveloper = true,
+                    developerEmail = verifiedEmail,
+                    errorMessage = null
+                )
+            } else {
+                _developerConsoleState.value = DeveloperConsoleUiState(
+                    isCheckingAccess = false,
+                    isDeveloper = false
+                )
+            }
+        }
+    }
+
+    fun refreshDeveloperConsole() {
+        val repo = developerTelemetryRepository ?: return
+        if (!_developerConsoleState.value.isDeveloper) return
+        val isAr = settings.value.language == "ar"
+        _developerConsoleState.value = _developerConsoleState.value.copy(
+            isLoadingConsole = true,
+            errorMessage = null
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            val verifiedEmail = repo.checkAndBootstrapDeveloperAccess()
+            if (verifiedEmail == null) {
+                _developerConsoleState.value = DeveloperConsoleUiState(
+                    isDeveloper = false,
+                    isLoadingConsole = false
+                )
+                return@launch
+            }
+            val statsRes = repo.fetchDeveloperStats()
+            val reportsRes = repo.fetchErrorReports(limit = 50L)
+            val failure = statsRes.exceptionOrNull() ?: reportsRes.exceptionOrNull()
+            _developerConsoleState.value = _developerConsoleState.value.copy(
+                isDeveloper = true,
+                developerEmail = verifiedEmail,
+                isLoadingConsole = false,
+                stats = statsRes.getOrDefault(_developerConsoleState.value.stats),
+                reports = reportsRes.getOrDefault(_developerConsoleState.value.reports),
+                errorMessage = failure?.let {
+                    if (isAr) "تعذّر تحديث بيانات وحدة المطور. تحقق من الاتصال."
+                    else "Could not refresh developer console data. Check your connection."
+                }
+            )
+        }
+    }
+
+    fun setErrorReportStatus(reportId: String, status: ErrorReportStatus) {
+        val repo = developerTelemetryRepository ?: return
+        if (!_developerConsoleState.value.isDeveloper) return
+        val isAr = settings.value.language == "ar"
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = repo.updateReportStatus(reportId, status)
+            if (result.isSuccess) {
+                val updatedList = _developerConsoleState.value.reports.map { item ->
+                    if (item.id == reportId) item.copy(status = status.wireValue) else item
+                }
+                _developerConsoleState.value = _developerConsoleState.value.copy(reports = updatedList)
+            } else {
+                _toastEvent.emit(
+                    if (isAr) "تعذّر تحديث حالة التقرير" else "Could not update report status"
+                )
+            }
+        }
+    }
+
+    fun deleteErrorReport(reportId: String) {
+        val repo = developerTelemetryRepository ?: return
+        if (!_developerConsoleState.value.isDeveloper) return
+        val isAr = settings.value.language == "ar"
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = repo.deleteErrorReport(reportId)
+            if (result.isSuccess) {
+                _developerConsoleState.value = _developerConsoleState.value.copy(
+                    reports = _developerConsoleState.value.reports.filterNot { it.id == reportId }
+                )
+                _toastEvent.emit(if (isAr) "تم حذف التقرير" else "Report deleted")
+            } else {
+                _toastEvent.emit(if (isAr) "تعذّر حذف التقرير" else "Could not delete report")
+            }
+        }
+    }
+
+    fun clearResolvedErrorReports() {
+        val repo = developerTelemetryRepository ?: return
+        if (!_developerConsoleState.value.isDeveloper) return
+        val resolvedIds = _developerConsoleState.value.reports.filter { it.isResolved }.map { it.id }
+        if (resolvedIds.isEmpty()) return
+        val isAr = settings.value.language == "ar"
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = repo.deleteResolvedReports(resolvedIds)
+            if (result.isSuccess) {
+                val removedSet = resolvedIds.toSet()
+                _developerConsoleState.value = _developerConsoleState.value.copy(
+                    reports = _developerConsoleState.value.reports.filterNot { it.id in removedSet }
+                )
+                _toastEvent.emit(
+                    if (isAr) "تم مسح التقارير المحلولة" else "Cleared resolved reports"
+                )
+            } else {
+                _toastEvent.emit(
+                    if (isAr) "تعذّر مسح التقارير" else "Could not clear reports"
+                )
+            }
+        }
+    }
+
+    fun updateDeveloperEmail(newEmail: String, confirmEmail: String) {
+        val repo = developerTelemetryRepository ?: return
+        if (!_developerConsoleState.value.isDeveloper) return
+        val isAr = settings.value.language == "ar"
+        val normalizedNew = ErrorSanitizer.normalizeEmail(newEmail)
+        val normalizedConfirm = ErrorSanitizer.normalizeEmail(confirmEmail)
+        if (!ErrorSanitizer.isValidEmail(normalizedNew) || normalizedNew != normalizedConfirm) {
+            viewModelScope.launch {
+                _toastEvent.emit(
+                    if (isAr) "تأكد من صحة وتطابق البريدين" else "Please verify both emails match and are valid"
+                )
+            }
+            return
+        }
+        _developerConsoleState.value = _developerConsoleState.value.copy(isUpdatingEmail = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = repo.updateDeveloperEmail(normalizedNew)
+            if (res.isSuccess) {
+                _developerConsoleState.value = DeveloperConsoleUiState(
+                    isDeveloper = false,
+                    developerEmail = "",
+                    isUpdatingEmail = false
+                )
+                _toastEvent.emit(
+                    if (isAr) "تم نقل صلاحية المطور إلى $normalizedNew ✓"
+                    else "Developer access transferred to $normalizedNew ✓"
+                )
+            } else {
+                _developerConsoleState.value = _developerConsoleState.value.copy(isUpdatingEmail = false)
+                _toastEvent.emit(
+                    if (isAr) "تعذّر تحديث إيميل المطور" else "Could not update developer email"
+                )
+            }
         }
     }
 }

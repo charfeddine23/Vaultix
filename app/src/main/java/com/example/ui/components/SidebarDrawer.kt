@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CreditCard
@@ -178,6 +179,11 @@ private fun resolveDrawerSettingsHeader(
             icon = Icons.Default.Person,
             tint = colors.adaptiveEmerald
         )
+        "settings_developer_console" -> DrawerSettingsHeaderSpec(
+            title = "The Developer Console",
+            icon = Icons.Default.BugReport,
+            tint = colors.adaptiveEmerald
+        )
         else -> DrawerSettingsHeaderSpec(
             title = strings.settingsTitle,
             icon = Icons.Default.ManageAccounts,
@@ -197,6 +203,7 @@ fun SidebarDrawer(
     onTogglePowerSaving: (Boolean) -> Unit = {},
     onBeforeExternalFlow: () -> Unit = {},
     googleAuthState: GoogleAuthUiState = GoogleAuthUiState.SignedOut,
+    isDeveloper: Boolean = false,
     settingsSubRoute: String? = null,
     onOpenSettingsSubPage: (String) -> Unit = onNavigate,
     onBackFromSettingsSubPage: () -> Unit = {},
@@ -523,6 +530,19 @@ fun SidebarDrawer(
                     testTag = "settings_category_language",
                     onClick = { onOpenSettingsSubPage("settings_language") }
                 )
+
+                // Developer-only button (server-verified via Firestore rules)
+                if (isDeveloper) {
+                    DrawerCategoryButton(
+                        icon = Icons.Default.BugReport,
+                        title = "The Developer Console",
+                        iconTint = colors.adaptiveEmerald,
+                        isSelected = selectedRoute == "settings_developer_console",
+                        badgeText = "DEV",
+                        testTag = "settings_category_developer_console",
+                        onClick = { onOpenSettingsSubPage("settings_developer_console") }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))

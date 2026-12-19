@@ -532,6 +532,7 @@ private fun AuthenticatedVaultContent(
     val isRefreshingSquareMarket by viewModel.isRefreshingSquareMarket.collectAsState()
     val squareMarketError by viewModel.squareMarketError.collectAsState()
     val cloudSyncState by viewModel.cloudSyncState.collectAsState()
+    val developerConsoleState by viewModel.developerConsoleState.collectAsState()
     val lastCloudSyncMillis by viewModel.lastCloudSyncMillis.collectAsState()
     val googleDriveConfig by viewModel.googleDriveConfig.collectAsState()
     val isInitialCloudLaunchSyncPending by viewModel.isInitialCloudLaunchSyncPending.collectAsState()
@@ -738,6 +739,7 @@ private fun AuthenticatedVaultContent(
         "settings_security",
         "settings_language",
         "settings_developer",
+        "settings_developer_console",
         "settings_web_version"
     )
     val allSettingsRoutes = settingsCategoryRoutes + setOf(
@@ -780,6 +782,19 @@ private fun AuthenticatedVaultContent(
     LaunchedEffect(drawerState.currentValue, drawerState.isAnimationRunning) {
         if (drawerState.currentValue == DrawerValue.Closed && !drawerState.isAnimationRunning) {
             drawerSettingsRoute = null
+        }
+    }
+    LaunchedEffect(currentRoute, drawerSettingsRoute) {
+        com.example.telemetry.DeveloperTelemetryManager.currentScreen = drawerSettingsRoute ?: currentRoute
+    }
+    LaunchedEffect(developerConsoleState.isDeveloper, drawerSettingsRoute, currentRoute) {
+        if (!developerConsoleState.isDeveloper) {
+            if (drawerSettingsRoute == "settings_developer_console") {
+                drawerSettingsRoute = null
+            }
+            if (currentRoute == "settings_developer_console") {
+                currentRoute = "cards"
+            }
         }
     }
 
@@ -1049,6 +1064,16 @@ private fun AuthenticatedVaultContent(
                                 "settings_developer" -> DeveloperSettingsScreen(
                                     onBeforeExternalFlow = { viewModel.suppressNextAutoLockForExternalFlow() }
                                 )
+                                "settings_developer_console" -> DeveloperConsoleScreen(
+                                    uiState = developerConsoleState,
+                                    onRefresh = { viewModel.refreshDeveloperConsole() },
+                                    onUpdateReportStatus = { id, status -> viewModel.setErrorReportStatus(id, status) },
+                                    onDeleteReport = { id -> viewModel.deleteErrorReport(id) },
+                                    onClearResolvedReports = { viewModel.clearResolvedErrorReports() },
+                                    onUpdateDeveloperEmail = { newEmail, confirmEmail ->
+                                        viewModel.updateDeveloperEmail(newEmail, confirmEmail)
+                                    }
+                                )
                                 "settings_web_version" -> WebVersionScreen(
                                     googleAuthState = googleAuthState,
                                     requireStepUpAuth = userSettings.biometricEnabled,
@@ -1146,6 +1171,7 @@ private fun AuthenticatedVaultContent(
                                 viewModel.suppressNextAutoLockForExternalFlow()
                             },
                             googleAuthState = googleAuthState,
+                            isDeveloper = developerConsoleState.isDeveloper,
                             settingsSubRoute = drawerSettingsRoute,
                             onOpenSettingsSubPage = { route ->
                                 drawerSettingsRoute = route
@@ -1371,6 +1397,7 @@ private fun AuthenticatedVaultContent(
                                                                 "settings_security" -> if (isArabic) "الأمان (Security)" else "Security"
                                                                 "settings_language" -> if (isArabic) "اللغة (Language)" else "Language"
                                                                 "settings_developer" -> if (isArabic) "المطور" else "Developer"
+                                                                "settings_developer_console" -> "The Developer Console"
                                                                 "settings_web_version" -> "Web Version"
                                                                 "access_permissions" -> if (isArabic) "صلاحيات الوصول" else "Access Permissions"
                                                                 "theme_engine" -> if (isArabic) "محرك الثيمات" else "Theme Engine"
@@ -2141,6 +2168,16 @@ private fun AuthenticatedVaultContent(
                                 )
                                 "settings_developer" -> DeveloperSettingsScreen(
                                     onBeforeExternalFlow = { viewModel.suppressNextAutoLockForExternalFlow() }
+                                )
+                                "settings_developer_console" -> DeveloperConsoleScreen(
+                                    uiState = developerConsoleState,
+                                    onRefresh = { viewModel.refreshDeveloperConsole() },
+                                    onUpdateReportStatus = { id, status -> viewModel.setErrorReportStatus(id, status) },
+                                    onDeleteReport = { id -> viewModel.deleteErrorReport(id) },
+                                    onClearResolvedReports = { viewModel.clearResolvedErrorReports() },
+                                    onUpdateDeveloperEmail = { newEmail, confirmEmail ->
+                                        viewModel.updateDeveloperEmail(newEmail, confirmEmail)
+                                    }
                                 )
                                 "settings_web_version" -> WebVersionScreen(
                                     googleAuthState = googleAuthState,

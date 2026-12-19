@@ -325,6 +325,64 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "DeveloperConfig": {
+      "title": "DeveloperConfig",
+      "description": "Server-protected developer access config stored at app_config/developer (readable and updatable only by the verified developer email).",
+      "type": "object",
+      "properties": {
+        "developerEmail": { "type": "string", "description": "Lowercase verified developer email address." },
+        "updatedByUid": { "type": "string", "description": "Firebase Auth UID of the developer who last updated the config." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["developerEmail", "updatedByUid", "updatedAt"]
+    },
+    "AppUserPresence": {
+      "title": "AppUserPresence",
+      "description": "Zero-PII user presence record stored at app_users/{userId} for aggregate developer user counts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "appVersion", "createdAt", "lastSeenAt"]
+    },
+    "AppErrorReport": {
+      "title": "AppErrorReport",
+      "description": "Write-only sanitized crash and error report submitted by authenticated clients to app_error_reports/{reportId}. Readable/manageable exclusively by the verified developer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "errorType": { "type": "string" },
+        "message": { "type": "string" },
+        "stackTrace": { "type": "string" },
+        "source": { "type": "string", "enum": ["CRASH", "HANDLED", "CLOUD_SYNC"] },
+        "screen": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "androidVersion": { "type": "string" },
+        "deviceModel": { "type": "string" },
+        "fingerprint": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "errorType",
+        "message",
+        "stackTrace",
+        "source",
+        "screen",
+        "appVersion",
+        "androidVersion",
+        "deviceModel",
+        "fingerprint",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -363,6 +421,18 @@
     "/users/{userId}/encrypted_backups/{backupId}": {
       "schema": { "$ref": "#/entities/CloudEncryptedBackup" },
       "description": "End-to-end encrypted AES-256-GCM vault snapshot envelopes."
+    },
+    "/app_config/developer": {
+      "schema": { "$ref": "#/entities/DeveloperConfig" },
+      "description": "Developer-only configuration holding the verified developer email."
+    },
+    "/app_users/{userId}": {
+      "schema": { "$ref": "#/entities/AppUserPresence" },
+      "description": "Zero-PII user presence records used for developer-only aggregate user counts."
+    },
+    "/app_error_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AppErrorReport" },
+      "description": "Write-only sanitized crash and error reports readable only by the verified developer."
     }
   }
 }
