@@ -27,13 +27,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,7 +41,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -64,7 +58,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cloud.GoogleAuthUiState
@@ -74,8 +67,6 @@ import com.example.ui.components.WebVaultPortalHelper
 import com.example.ui.components.edgeFadeVerticalContentPadding
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.ArabicStrings
-import com.example.ui.i18n.WEB_PORTAL_DEFAULT_URL
-import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.LiquidGlassTheme
 import com.example.ui.theme.LocalAdaptiveDimens
 import com.example.ui.theme.contrastInk
@@ -101,10 +92,7 @@ fun WebVersionScreen(
 
     val signedIn = googleAuthState as? GoogleAuthUiState.SignedIn
 
-    var activeUrl by remember { mutableStateOf(WebVaultPortalHelper.getUrl(context)) }
-    var urlInput by remember { mutableStateOf(activeUrl) }
-    var urlFeedback by remember { mutableStateOf<String?>(null) }
-    var urlFeedbackIsError by remember { mutableStateOf(false) }
+    val activeUrl = remember(context) { WebVaultPortalHelper.getUrl(context) }
 
     var isCheckingPinStatus by remember { mutableStateOf(false) }
     var isSyncPinActive by remember { mutableStateOf<Boolean?>(null) }
@@ -127,24 +115,6 @@ fun WebVersionScreen(
             .onSuccess { active -> isSyncPinActive = active }
             .onFailure { isSyncPinActive = null }
         isCheckingPinStatus = false
-    }
-
-    fun applySaveUrl(raw: String): Boolean {
-        val result = WebVaultPortalHelper.saveUrl(context, raw)
-        return result.fold(
-            onSuccess = { saved ->
-                activeUrl = saved
-                urlInput = saved
-                urlFeedback = if (isArabic) "تم حفظ رابط الموقع بنجاح ✓" else "Website URL saved ✓"
-                urlFeedbackIsError = false
-                true
-            },
-            onFailure = {
-                urlFeedback = if (isArabic) "أدخل رابطاً صحيحاً يبدأ بـ https://" else "Enter a valid URL starting with https://"
-                urlFeedbackIsError = true
-                false
-            }
-        )
     }
 
     fun submitPinUpdate(targetPin: String?) {
@@ -231,235 +201,9 @@ fun WebVersionScreen(
                 .padding(edgeFadeVerticalContentPadding(extraTop = 10.dp, extraBottom = 28.dp)),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Website Settings Card
             val siteAccent = colors.adaptiveCyan
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("web_version_site_settings_card"),
-                backgroundColor = colors.glassCard,
-                borderColor = siteAccent.copy(alpha = 0.36f).solidOver(colors.glassCard),
-                shape = RoundedCornerShape(22.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(siteAccent.copy(alpha = 0.14f).solidOver(colors.glassCard)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Language,
-                                contentDescription = null,
-                                tint = siteAccent,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isArabic) "إعدادات الموقع" else "Website Settings",
-                                color = colors.textPrimary,
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (signedIn != null) {
-                                    isolateLtr(signedIn.email.ifBlank { signedIn.displayName })
-                                } else {
-                                    if (isArabic) "المزامنة السحابية غير متصلة" else "Cloud sync disconnected"
-                                },
-                                color = if (signedIn != null) colors.adaptiveEmerald else colors.textMuted,
-                                fontSize = 11.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        val statusColor = if (signedIn != null) colors.adaptiveEmerald else colors.adaptiveAmber
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(statusColor.copy(alpha = 0.14f).solidOver(colors.glassCard))
-                                .border(1.dp, statusColor.copy(alpha = 0.42f).solidOver(colors.glassCard), CircleShape)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = if (signedIn != null) {
-                                    if (isArabic) "متصل" else "Synced"
-                                } else {
-                                    if (isArabic) "محلي" else "Local"
-                                },
-                                color = statusColor,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
 
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        OutlinedTextField(
-                            value = urlInput,
-                            onValueChange = {
-                                urlInput = it
-                                urlFeedback = null
-                            },
-                            singleLine = true,
-                            label = {
-                                Text(if (isArabic) "رابط الموقع" else "Website URL")
-                            },
-                            placeholder = {
-                                Text(WEB_PORTAL_DEFAULT_URL)
-                            },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Done
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("web_version_url_input"),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = siteAccent,
-                                unfocusedBorderColor = colors.glassBorderSubtle,
-                                focusedTextColor = colors.textPrimary,
-                                unfocusedTextColor = colors.textPrimary,
-                                focusedLabelColor = siteAccent,
-                                unfocusedLabelColor = colors.textMuted
-                            )
-                        )
-                    }
-
-                    AnimatedVisibility(visible = !urlFeedback.isNullOrBlank()) {
-                        val fbColor = if (urlFeedbackIsError) colors.adaptiveRose else colors.adaptiveEmerald
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(fbColor.copy(alpha = 0.12f).solidOver(colors.glassCard))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (urlFeedbackIsError) Icons.Default.ErrorOutline else Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = fbColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = urlFeedback.orEmpty(),
-                                color = fbColor,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Save URL
-                        Box(
-                            modifier = Modifier
-                                .weight(1.25f)
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(siteAccent.copy(alpha = 0.16f).solidOver(colors.glassCard))
-                                .border(1.dp, siteAccent.copy(alpha = 0.45f).solidOver(colors.glassCard), RoundedCornerShape(13.dp))
-                                .clickable { applySaveUrl(urlInput) }
-                                .padding(horizontal = 10.dp, vertical = 10.dp)
-                                .testTag("web_version_save_url_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Save,
-                                    contentDescription = null,
-                                    tint = siteAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isArabic) "حفظ الرابط" else "Save URL",
-                                    color = siteAccent,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-
-                        // Copy URL
-                        Box(
-                            modifier = Modifier
-                                .weight(0.95f)
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(colors.glassSurface)
-                                .border(1.dp, colors.glassBorderSubtle, RoundedCornerShape(13.dp))
-                                .clickable {
-                                    val copyTarget = urlInput.trim().ifBlank { activeUrl }
-                                    WebVaultPortalHelper.copyUrlToClipboard(context, copyTarget, isArabic)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 10.dp)
-                                .testTag("web_version_copy_url_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.ContentCopy,
-                                    contentDescription = null,
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (isArabic) "نسخ" else "Copy",
-                                    color = colors.textPrimary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-
-                        // Reset to default URL
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(colors.glassSurface)
-                                .border(1.dp, colors.glassBorderSubtle, RoundedCornerShape(13.dp))
-                                .clickable { applySaveUrl(WEB_PORTAL_DEFAULT_URL) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                .testTag("web_version_default_url_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.RestartAlt,
-                                contentDescription = if (isArabic) "استعادة الافتراضي" else "Reset default URL",
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 2. Sync Password / PIN Card
+            // 1. Sync Password / PIN Card
             val pinAccent = when {
                 signedIn == null -> colors.adaptiveAmber
                 isSyncPinActive == true -> colors.adaptiveEmerald
@@ -798,13 +542,8 @@ fun WebVersionScreen(
                     .clip(RoundedCornerShape(18.dp))
                     .background(siteAccent)
                     .clickable {
-                        val targetUrl = if (urlInput.trim() != activeUrl) {
-                            if (applySaveUrl(urlInput)) activeUrl else return@clickable
-                        } else {
-                            activeUrl
-                        }
                         onBeforeExternalFlow()
-                        WebVaultPortalHelper.openInAnyBrowser(context, targetUrl, isArabic)
+                        WebVaultPortalHelper.openInAnyBrowser(context, activeUrl, isArabic)
                     }
                     .padding(horizontal = 18.dp, vertical = 14.dp)
                     .testTag("web_version_navigate_button"),

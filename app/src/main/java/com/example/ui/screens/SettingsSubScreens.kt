@@ -731,7 +731,7 @@ private fun AccountCloudSyncCard(
                             .background(colors.adaptiveEmerald.copy(alpha = 0.14f).solidOver(colors.glassCard))
                             .border(1.dp, colors.adaptiveEmerald.copy(alpha = 0.45f).solidOver(colors.glassCard), RoundedCornerShape(14.dp))
                             .clickable(enabled = !isSyncing, onClick = onCloudSyncNow)
-                            .padding(vertical = 12.dp, horizontal = 10.dp)
+                            .padding(vertical = 12.dp, horizontal = 8.dp)
                             .testTag("drawer_cloud_sync_now_button"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -740,13 +740,13 @@ private fun AccountCloudSyncCard(
                                 imageVector = Icons.Default.Sync,
                                 contentDescription = null,
                                 tint = colors.adaptiveEmerald,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = if (isArabic) "مزامنة الآن" else "Sync Now",
                                 color = colors.adaptiveEmerald,
-                                fontSize = 13.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -763,7 +763,7 @@ private fun AccountCloudSyncCard(
                             .background(colors.adaptiveRose.copy(alpha = 0.13f).solidOver(colors.glassCard))
                             .border(1.dp, colors.adaptiveRose.copy(alpha = 0.42f).solidOver(colors.glassCard), RoundedCornerShape(14.dp))
                             .clickable(onClick = onOpenSignOutDialog)
-                            .padding(vertical = 12.dp, horizontal = 10.dp)
+                            .padding(vertical = 12.dp, horizontal = 8.dp)
                             .testTag("drawer_google_signout_button"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -772,13 +772,13 @@ private fun AccountCloudSyncCard(
                                 imageVector = Icons.AutoMirrored.Filled.Logout,
                                 contentDescription = null,
                                 tint = colors.adaptiveRose,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = if (isArabic) "تسجيل الخروج" else "Sign Out",
                                 color = colors.adaptiveRose,
-                                fontSize = 13.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -795,7 +795,7 @@ private fun AccountCloudSyncCard(
                             .background(colors.adaptiveEmerald.copy(alpha = 0.14f).solidOver(colors.glassCard))
                             .border(1.dp, colors.adaptiveEmerald.copy(alpha = 0.45f).solidOver(colors.glassCard), RoundedCornerShape(14.dp))
                             .clickable(enabled = !isAuthLoading, onClick = onGoogleSignIn)
-                            .padding(vertical = 12.dp, horizontal = 10.dp)
+                            .padding(vertical = 12.dp, horizontal = 8.dp)
                             .testTag("drawer_google_signin_button"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -804,13 +804,13 @@ private fun AccountCloudSyncCard(
                                 imageVector = Icons.Default.CloudUpload,
                                 contentDescription = null,
                                 tint = colors.adaptiveEmerald,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = if (isArabic) "دخول سحابي" else "Cloud Sign In",
                                 color = colors.adaptiveEmerald,
-                                fontSize = 13.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -827,7 +827,7 @@ private fun AccountCloudSyncCard(
                             .background(colors.adaptiveRose.copy(alpha = 0.13f).solidOver(colors.glassCard))
                             .border(1.dp, colors.adaptiveRose.copy(alpha = 0.42f).solidOver(colors.glassCard), RoundedCornerShape(14.dp))
                             .clickable(onClick = onOpenSignOutDialog)
-                            .padding(vertical = 12.dp, horizontal = 10.dp)
+                            .padding(vertical = 12.dp, horizontal = 8.dp)
                             .testTag("open_auth_screen_drawer_button"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -836,13 +836,13 @@ private fun AccountCloudSyncCard(
                                 imageVector = Icons.AutoMirrored.Filled.Logout,
                                 contentDescription = null,
                                 tint = colors.adaptiveRose,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = if (isArabic) "تسجيل الخروج" else "Sign Out",
                                 color = colors.adaptiveRose,
-                                fontSize = 13.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1637,7 +1637,10 @@ fun AppearanceSettingsScreen(
                                     text = if (isArabic) "تفعيل Liquid Glass Lab" else "Liquid Glass Lab",
                                     color = colors.textPrimary,
                                     fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 Box(
                                     modifier = Modifier

@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
@@ -81,6 +83,7 @@ import com.example.sms.SmsSuggestionEntry
 import com.example.sms.SmsTaxAnomalyEntry
 import com.example.ui.components.GlassCard
 import com.example.ui.components.LiquidEmptyStateCard
+import com.example.ui.components.SafeCenteredDialogBackdrop
 import com.example.ui.components.edgeFadeVerticalContentPadding
 import com.example.ui.components.SmsAnnualTaxSummaryCard
 import com.example.ui.components.SmsCleanArchiveRow
@@ -89,9 +92,13 @@ import com.example.ui.components.SmsFailedTransactionCard
 import com.example.ui.components.SmsFailedTransactionsSummaryCard
 import com.example.ui.components.SmsHeroBalanceCard
 import com.example.ui.components.SmsManualTestAccordion
+import com.example.ui.components.SmsSuggestionReasonCatalog
+import com.example.ui.components.SmsSuggestionReasonPicker
 import com.example.ui.components.SmsTaxFeeCompactCard
 import com.example.ui.components.SmsWorkspaceSegmentedTabs
 import com.example.ui.components.SmsWorkspaceTab
+import com.example.ui.components.VaultixEdgeToEdgeDialog
+import kotlin.math.abs
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.ArabicStrings
 import com.example.ui.i18n.LocalStealthMode
@@ -125,6 +132,7 @@ fun BaridiMobSmsSyncScreen(
     onAcceptSuggestion: (suggestionId: String, overrideType: TransactionType?, customCategory: String?, customReasonOrSource: String?) -> Unit,
     onDismissSuggestion: (suggestionId: String) -> Unit,
     onClearAllSuggestions: () -> Unit,
+    onAddTransactionFromBalanceLog: (snapshot: SmsBalanceSnapshot, effectiveDelta: Double?, overrideType: TransactionType?, customCategory: String?, customReasonOrSource: String?) -> Unit = { _, _, _, _, _ -> },
     onRecordTaxAsExpense: (anomalyId: String) -> Unit = {},
     onDismissTaxAnomaly: (anomalyId: String) -> Unit = {},
     onClearAllTaxes: () -> Unit = {},
@@ -201,6 +209,7 @@ fun BaridiMobSmsSyncScreen(
     var showAllPermanentArchive by remember(realmKey) {
         mutableStateOf(VaultDisplayStateStore.getSmsShowAllArchive(context, realmKey))
     }
+    var pendingBalanceLogAddTarget by remember { mutableStateOf<Pair<SmsBalanceSnapshot, Double?>?>(null) }
 
     LaunchedEffect(realmKey, activeTab) {
         if (realmKey.isNotEmpty()) VaultDisplayStateStore.setSmsActiveTab(context, realmKey, activeTab.name)
@@ -402,7 +411,10 @@ fun BaridiMobSmsSyncScreen(
                             currency = strings.currencyCode,
                             colors = colors,
                             failedStatusLabel = statusBadge.first,
-                            failedStatusColor = statusBadge.second
+                            failedStatusColor = statusBadge.second,
+                            onAddToFromLog = { targetSnap, effDelta ->
+                                pendingBalanceLogAddTarget = targetSnap to effDelta
+                            }
                         )
                     }
                     if (newestHistoryFirst.size > 8) {
@@ -815,6 +827,267 @@ fun BaridiMobSmsSyncScreen(
             item { SegmentedTabsSection() }
             renderActiveTabItems()
             item { Spacer(modifier = Modifier.height(dimens.spacingXxl)) }
+        }
+    }
+
+    pendingBalanceLogAddTarget?.let { (targetSnap, targetEffectiveDelta) ->
+        AddTransactionFromBalanceLogDialog(
+            snapshot = targetSnap,
+            effectiveDelta = targetEffectiveDelta,
+            currency = strings.currencyCode,
+            isArabic = isArabic,
+            isStealth = isStealth,
+            onDismiss = { pendingBalanceLogAddTarget = null },
+            onConfirm = { overrideType, customCategory, customReasonOrSource ->
+                onAddTransactionFromBalanceLog(
+                    targetSnap,
+                    targetEffectiveDelta,
+                    overrideType,
+                    customCategory,
+                    customReasonOrSource
+                )
+                pendingBalanceLogAddTarget = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun AddTransactionFromBalanceLogDialog(
+    snapshot: SmsBalanceSnapshot,
+    effectiveDelta: Double?,
+    currency: String,
+    isArabic: Boolean,
+    isStealth: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (TransactionType, String?, String?) -> Unit
+) {
+    val colors = LiquidGlassTheme.colors
+    val typo = LocalAdaptiveTypography.current
+
+    val amount = remember(snapshot, effectiveDelta) {
+        when {
+            snapshot.hasTransaction && snapshot.transactionAmount > 0.0 -> snapshot.transactionAmount
+            effectiveDelta != null && abs(effectiveDelta) > 0.005 -> abs(effectiveDelta)
+            else -> 0.0
+        }
+    }
+    val initialType = remember(snapshot, effectiveDelta) {
+        when {
+            snapshot.hasTransaction -> if (snapshot.isExpense) TransactionType.EXPENSE else TransactionType.INCOME
+            effectiveDelta != null -> if (effectiveDelta < 0.0) TransactionType.EXPENSE else TransactionType.INCOME
+            else -> TransactionType.EXPENSE
+        }
+    }
+    var selectedType by remember(snapshot.id, initialType) { mutableStateOf(initialType) }
+    val isExpense = selectedType == TransactionType.EXPENSE
+    val accent = if (isExpense) colors.adaptiveRose else colors.adaptiveEmerald
+    var selectedPresetKey by remember(snapshot.id, selectedType) {
+        mutableStateOf(
+            SmsSuggestionReasonCatalog.defaultPresetKey(
+                isExpense = isExpense,
+                suggestedCategory = if (isExpense) "other" else "transfer"
+            )
+        )
+    }
+    var customReasonText by remember(snapshot.id, selectedType) { mutableStateOf("") }
+
+    VaultixEdgeToEdgeDialog(onDismissRequest = onDismiss) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            SafeCenteredDialogBackdrop(
+                onDismiss = onDismiss,
+                horizontalPadding = 20.dp,
+                verticalPadding = 16.dp,
+                maxWidth = 440.dp
+            ) { _ ->
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    backgroundColor = colors.glassCard,
+                    borderColor = accent.copy(alpha = 0.42f),
+                    shape = RoundedCornerShape(24.dp),
+                    cornerRadius = 24.dp,
+                    breathingGlow = false
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isArabic) "إضافة العملية يدوياً" else "Add To Ledger",
+                                    color = colors.textPrimary,
+                                    fontSize = typo.bodyLg,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = isolateLtr(formatDate(snapshot.timestampMillis, isArabic)),
+                                    color = colors.textMuted,
+                                    fontSize = typo.bodyXs
+                                )
+                            }
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.testTag("close_balance_log_add_dialog_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = if (isArabic) "إغلاق" else "Close",
+                                    tint = colors.textMuted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(accent.copy(alpha = 0.14f))
+                                .border(0.8.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isExpense) {
+                                        if (isArabic) "مصروف" else "Expense"
+                                    } else {
+                                        if (isArabic) "دخل" else "Income"
+                                    },
+                                    color = accent,
+                                    fontSize = typo.bodySm,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = isolateLtr(
+                                        (if (isExpense) "-" else "+") + formatDzdAmount(amount, currency, isStealth)
+                                    ),
+                                    color = accent,
+                                    fontSize = typo.bodyLg,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                            }
+                        }
+
+                        SmsSuggestionReasonPicker(
+                            isExpense = isExpense,
+                            isArabic = isArabic,
+                            selectedPresetKey = selectedPresetKey,
+                            onSelectPreset = { preset ->
+                                selectedPresetKey = if (selectedPresetKey == preset.key) null else preset.key
+                            },
+                            customReasonText = customReasonText,
+                            onCustomReasonTextChange = { customReasonText = it },
+                            accent = accent
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.glassSurface)
+                                    .border(0.8.dp, colors.glassBorderSubtle, RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        selectedType = if (isExpense) {
+                                            TransactionType.INCOME
+                                        } else {
+                                            TransactionType.EXPENSE
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.SwapHoriz,
+                                        contentDescription = null,
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (isExpense) {
+                                            if (isArabic) "كدخل" else "Income"
+                                        } else {
+                                            if (isArabic) "كمصروف" else "Expense"
+                                        },
+                                        color = colors.textSecondary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(accent.copy(alpha = 0.20f))
+                                    .border(0.9.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val chosenPreset = SmsSuggestionReasonCatalog.findPreset(
+                                            isExpense = isExpense,
+                                            key = selectedPresetKey
+                                        )
+                                        val resolvedReason = customReasonText.trim().ifBlank {
+                                            chosenPreset?.localizedLabel(isArabic)
+                                        }
+                                        onConfirm(
+                                            selectedType,
+                                            chosenPreset?.categoryId,
+                                            resolvedReason
+                                        )
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .testTag("confirm_balance_log_add_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.AddCircle,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isExpense) {
+                                            if (isArabic) "إضافة في المصاريف" else "Add Expense"
+                                        } else {
+                                            if (isArabic) "إضافة في الدخل" else "Add Income"
+                                        },
+                                        color = accent,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

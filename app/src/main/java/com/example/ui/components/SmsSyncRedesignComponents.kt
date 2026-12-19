@@ -7,9 +7,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +53,8 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,6 +78,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -1012,6 +1018,7 @@ fun SmsTaxFeeCompactCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SmsCleanBalanceTimelineRow(
     snapshot: SmsBalanceSnapshot,
@@ -1021,9 +1028,12 @@ fun SmsCleanBalanceTimelineRow(
     currency: String,
     colors: LiquidGlassColors,
     failedStatusLabel: String? = null,
-    failedStatusColor: Color = colors.adaptiveRose
+    failedStatusColor: Color = colors.adaptiveRose,
+    onAddToFromLog: ((SmsBalanceSnapshot, Double?) -> Unit)? = null
 ) {
     var peekRaw by remember { mutableStateOf(false) }
+    var showAddToMenu by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
     val typo = LocalAdaptiveTypography.current
     val dimens = LocalAdaptiveDimens.current
 
@@ -1033,6 +1043,10 @@ fun SmsCleanBalanceTimelineRow(
         }
         else -> delta
     }
+    val canAddTo = onAddToFromLog != null && (
+        (snapshot.hasTransaction && snapshot.transactionAmount > 0.0) ||
+            (effectiveDelta != null && abs(effectiveDelta) > 0.005)
+        )
     val deltaColor = when {
         effectiveDelta == null -> colors.textMuted
         effectiveDelta > 0.005 -> colors.adaptiveEmerald
@@ -1060,12 +1074,21 @@ fun SmsCleanBalanceTimelineRow(
         else -> Icons.Default.AccountBalanceWallet
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { if (snapshot.rawBody.isNotBlank()) peekRaw = !peekRaw }
-            .padding(horizontal = dimens.cardPadding, vertical = 12.dp)
-    ) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = { if (snapshot.rawBody.isNotBlank()) peekRaw = !peekRaw },
+                    onLongClick = if (canAddTo) {
+                        {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showAddToMenu = true
+                        }
+                    } else null
+                )
+                .padding(horizontal = dimens.cardPadding, vertical = 12.dp)
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1156,17 +1179,43 @@ fun SmsCleanBalanceTimelineRow(
             }
         }
 
-        AnimatedVisibility(visible = peekRaw && snapshot.rawBody.isNotBlank()) {
-            Text(
-                text = if (isStealth) "••••••" else isolateLtr(snapshot.rawBody),
-                color = colors.textMuted,
-                fontSize = typo.bodyXs,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.glassSurface)
-                    .padding(10.dp)
+            AnimatedVisibility(visible = peekRaw && snapshot.rawBody.isNotBlank()) {
+                Text(
+                    text = if (isStealth) "••••••" else isolateLtr(snapshot.rawBody),
+                    color = colors.textMuted,
+                    fontSize = typo.bodyXs,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.glassSurface)
+                        .padding(10.dp)
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = showAddToMenu,
+            onDismissRequest = { showAddToMenu = false },
+            modifier = Modifier
+                .background(colors.glassCard)
+                .border(0.8.dp, colors.glassBorderSubtle, RoundedCornerShape(4.dp))
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "Add To",
+                        color = colors.textPrimary,
+                        fontSize = typo.bodySm,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                },
+                onClick = {
+                    showAddToMenu = false
+                    onAddToFromLog?.invoke(snapshot, effectiveDelta)
+                },
+                modifier = Modifier.testTag("balance_log_add_to_item")
             )
         }
     }

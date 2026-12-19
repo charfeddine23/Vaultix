@@ -142,6 +142,7 @@ import com.example.ui.theme.LocalReduceMotionEnabled
 import com.example.ui.theme.adaptiveContentWidth
 import com.example.viewmodel.FinancialSummary
 import com.example.viewmodel.SyncState
+import com.example.viewmodel.computeSalaryCycleBoundsMillis
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -220,6 +221,8 @@ fun CardsHubScreen(
     isOnline: Boolean = true,
     isSynced: Boolean = !isCloudSyncPending,
     onRetrySync: () -> Unit = {},
+    externalAddCardRequestToken: Int = 0,
+    onConsumeAddCardRequest: () -> Unit = {},
     outerContentPadding: PaddingValues = PaddingValues(0.dp),
     modifier: Modifier = Modifier
 ) {
@@ -247,6 +250,17 @@ fun CardsHubScreen(
 
     BackHandler(enabled = showManageCardsDialog) {
         showManageCardsDialog = false
+    }
+
+    LaunchedEffect(externalAddCardRequestToken) {
+        if (externalAddCardRequestToken > 0) {
+            if (!userSettings.thirdCardEnabled) {
+                showEditThirdCardDialog = true
+            } else {
+                showManageCardsDialog = true
+            }
+            onConsumeAddCardRequest()
+        }
     }
 
     val orderedSlots = remember(userSettings.cardHubOrderJson) {
@@ -350,19 +364,19 @@ fun CardsHubScreen(
         )
     }
 
-    // Real monthly net percentage calculation from user transactions (no fake/hardcoded data)
-    val monthlyDeltaPercent = remember(transactions, summary.totalBalance) {
+    // Real monthly net percentage calculation anchored to Payday (Day of Month)
+    val monthlyDeltaPercent = remember(transactions, summary.totalBalance, userSettings.salaryPayday) {
         if (transactions.isEmpty()) {
             null
         } else {
-            val nowCal = Calendar.getInstance()
-            val curYear = nowCal.get(Calendar.YEAR)
-            val curMonth = nowCal.get(Calendar.MONTH)
+            val (cycleStartMillis, cycleEndMillis) = computeSalaryCycleBoundsMillis(
+                referenceMillis = System.currentTimeMillis(),
+                paydayOfMonth = userSettings.salaryPayday
+            )
             var monthIncome = 0.0
             var monthExpense = 0.0
             transactions.forEach { tx ->
-                val cal = Calendar.getInstance().apply { timeInMillis = tx.dateMillis }
-                if (cal.get(Calendar.YEAR) == curYear && cal.get(Calendar.MONTH) == curMonth) {
+                if (tx.dateMillis in cycleStartMillis until cycleEndMillis) {
                     if (tx.type == TransactionType.INCOME) monthIncome += tx.amount else monthExpense += tx.amount
                 }
             }

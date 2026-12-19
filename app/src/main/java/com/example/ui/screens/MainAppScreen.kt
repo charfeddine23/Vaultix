@@ -83,6 +83,7 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.DrawerValue
@@ -774,6 +775,23 @@ private fun AuthenticatedVaultContent(
         }
     }
 
+    var drawerSettingsRoute by rememberSaveable(normalizedRealmKey) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(drawerState.currentValue, drawerState.isAnimationRunning) {
+        if (drawerState.currentValue == DrawerValue.Closed && !drawerState.isAnimationRunning) {
+            drawerSettingsRoute = null
+        }
+    }
+
+    val navigateBackInDrawerSettings: () -> Unit = {
+        drawerSettingsRoute = when (drawerSettingsRoute) {
+            "settings_backups_restore" -> "settings_account"
+            "access_permissions" -> "settings_authorisation"
+            "theme_engine", "liquid_glass_demo" -> "settings_appearance"
+            else -> null
+        }
+    }
+
     // Intercept system back gestures: sub-screens step up cleanly; settings_* reopens the Settings drawer
     if (currentRoute != "cards") {
         BackHandler {
@@ -781,7 +799,11 @@ private fun AuthenticatedVaultContent(
         }
     }
     BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
+        if (drawerSettingsRoute != null) {
+            navigateBackInDrawerSettings()
+        } else {
+            scope.launch { drawerState.close() }
+        }
     }
 
     // Contextual selection state for Keys & CCP screens (actions rendered in TopBar trailing slot)
@@ -792,6 +814,10 @@ private fun AuthenticatedVaultContent(
     var selectedCcpIdForActions by remember { mutableStateOf<String?>(null) }
     var editRequestedCcpId by remember { mutableStateOf<String?>(null) }
     var deleteConfirmTargetCcp by remember { mutableStateOf<CcpAccountEntry?>(null) }
+
+    var hubAddCardRequestToken by remember { mutableStateOf(0) }
+    var hubAddKeyRequestToken by remember { mutableStateOf(0) }
+    var hubAddCcpRequestToken by remember { mutableStateOf(0) }
 
     val parsedKeysForSelection = remember(userSettings.vaultKeysJson) {
         HubVaultCodec.parseVaultKeys(userSettings.vaultKeysJson)
@@ -861,6 +887,237 @@ private fun AuthenticatedVaultContent(
                             .fillMaxWidth(0.84f)
                             .widthIn(min = 272.dp, max = 336.dp)
                     ) {
+                        val renderSettingsRouteContent: @Composable (
+                            route: String,
+                            navigateSettingsSubRoute: (String) -> Unit,
+                            closeDrawerIfNeeded: Boolean
+                        ) -> Unit = { route, navigateSettingsSubRoute, closeDrawerIfNeeded ->
+                            when (route) {
+                                "access_permissions" -> AccessPermissionsScreen(
+                                    userSettings = userSettings,
+                                    onRequestInstallSourcesSettings = {
+                                        openInstallUnknownAppsSettings("permissions_settings")
+                                    },
+                                    onToggleBaridiMobSmsSync = { enabled ->
+                                        viewModel.setBaridiMobSmsSyncEnabled(enabled)
+                                    },
+                                    onToggleBiometric = { enabled ->
+                                        viewModel.setBiometricEnabled(enabled)
+                                    },
+                                    onReplayOnboardingWizard = {
+                                        if (closeDrawerIfNeeded) {
+                                            scope.launch { drawerState.close() }
+                                        }
+                                        forceShowPermissionsOnboarding = true
+                                    }
+                                )
+                                "settings_account" -> AccountSettingsScreen(
+                                    userSettings = userSettings,
+                                    googleAuthState = googleAuthState,
+                                    cloudSyncState = cloudSyncState,
+                                    lastCloudSyncMillis = lastCloudSyncMillis,
+                                    recordsCount = transactions.size + debts.size,
+                                    isSigningOutWithCloudSync = isSigningOutWithCloudSync,
+                                    googleDriveConfig = googleDriveConfig,
+                                    onGoogleSignIn = { viewModel.signInWithGoogle(context) },
+                                    onCloudSyncNow = { viewModel.syncNowWithCloud(showFeedback = true) },
+                                    onOpenBackupRestore = { navigateSettingsSubRoute("settings_backups_restore") },
+                                    onSignOutToAuthScreen = { onDone ->
+                                        viewModel.signOutToAuthScreen {
+                                            if (closeDrawerIfNeeded) {
+                                                scope.launch { drawerState.close() }
+                                            }
+                                            onDone()
+                                        }
+                                    },
+                                    onUpdateAccountProfile = { firstName, lastName, username, pickedPhotoUri, removeCustomPhoto ->
+                                        viewModel.updateAccountProfile(
+                                            firstName = firstName,
+                                            lastName = lastName,
+                                            username = username,
+                                            pickedPhotoUri = pickedPhotoUri,
+                                            removeCustomPhoto = removeCustomPhoto
+                                        )
+                                    },
+                                    onBeforeExternalFlow = { viewModel.suppressNextAutoLockForExternalFlow() }
+                                )
+                                "settings_backups_restore" -> BackupRestoreScreen(
+                                    lastBackupTimestamp = userSettings.lastBackupTimestamp,
+                                    requireStepUpAuth = userSettings.biometricEnabled,
+                                    googleAuthState = googleAuthState,
+                                    googleDriveConfig = googleDriveConfig,
+                                    onSelectSyncAccountEmail = { email ->
+                                        viewModel.setGoogleDriveSyncAccountEmail(email)
+                                    },
+                                    onAuthorizeGoogleDrive = { emailOverride ->
+                                        viewModel.checkOrAuthorizeGoogleDrive(emailOverride)
+                                    },
+                                    onHandleGoogleDriveConsentResult = { data ->
+                                        viewModel.handleGoogleDriveConsentResult(data)
+                                    },
+                                    onToggleAutoDriveBackup = { enabled ->
+                                        viewModel.setGoogleDriveAutoBackupEnabled(enabled)
+                                    },
+                                    onSelectAutoDriveIntervalHours = { hours ->
+                                        viewModel.setGoogleDriveAutoBackupIntervalHours(hours)
+                                    },
+                                    onToggleAutoDriveWifiOnly = { wifiOnly ->
+                                        viewModel.setGoogleDriveAutoBackupWifiOnly(wifiOnly)
+                                    },
+                                    onBackupNowToGoogleDrive = { token, passphrase ->
+                                        viewModel.backupNowToGoogleDrive(token, passphrase)
+                                    },
+                                    onListGoogleDriveBackups = { token ->
+                                        viewModel.listGoogleDriveBackups(token)
+                                    },
+                                    onDownloadGoogleDriveBackup = { token, fileId ->
+                                        viewModel.downloadGoogleDriveBackup(token, fileId)
+                                    },
+                                    onRestoreBackup = { raw, passphrase ->
+                                        viewModel.restoreFromBackupWithOutcome(raw, passphrase)
+                                    },
+                                    onBeforeExternalFlow = { viewModel.suppressNextAutoLockForExternalFlow() }
+                                )
+                                "settings_authorisation" -> AuthorisationSettingsScreen(
+                                    onOpenAccessPermissions = { navigateSettingsSubRoute("access_permissions") }
+                                )
+                                "settings_appearance" -> AppearanceSettingsScreen(
+                                    userSettings = userSettings,
+                                    onToggleLiquidGlassLab = { enabled ->
+                                        viewModel.setLiquidGlassLabEnabled(enabled)
+                                    },
+                                    onToggleBreathingGlow = { enabled ->
+                                        viewModel.setBreathingGlowEnabled(enabled)
+                                    },
+                                    onOpenThemeEngine = { navigateSettingsSubRoute("theme_engine") },
+                                    onOpenLiquidGlassDemo = { navigateSettingsSubRoute("liquid_glass_demo") },
+                                    onSelectThemeMode = { mode ->
+                                        viewModel.setThemeMode(mode)
+                                    },
+                                    onToggleAmoledBlack = { enabled ->
+                                        viewModel.setAmoledBlackEnabled(enabled)
+                                    },
+                                    onSelectGlassIntensity = { intensity ->
+                                        viewModel.setGlassIntensity(intensity)
+                                    },
+                                    onSelectCornerStyle = { style ->
+                                        viewModel.setCornerStyle(style)
+                                    },
+                                    onSelectFontStyle = { fontStyle ->
+                                        viewModel.setFontStylePreference(fontStyle)
+                                    },
+                                    onToggleTabularNumbers = { enabled ->
+                                        viewModel.setTabularNumbersEnabled(enabled)
+                                    },
+                                    onSelectLayoutDensity = { density ->
+                                        viewModel.setLayoutDensity(density)
+                                    },
+                                    onToggleReduceMotion = { enabled ->
+                                        viewModel.setReduceMotionEnabled(enabled)
+                                    },
+                                    onTogglePowerSaving = { enabled ->
+                                        viewModel.setPowerSavingModeEnabled(enabled)
+                                    },
+                                    onToggleHapticFeedback = { enabled ->
+                                        viewModel.setHapticFeedbackEnabled(enabled)
+                                    },
+                                    onToggleStealthOnLaunch = { enabled ->
+                                        viewModel.setStealthOnLaunch(enabled)
+                                    },
+                                    onResetAppearanceDefaults = {
+                                        viewModel.resetAppearanceSettings()
+                                    }
+                                )
+                                "settings_security" -> SecuritySettingsScreen(
+                                    userSettings = userSettings,
+                                    onToggleScreenshotProtection = { enabled ->
+                                        viewModel.setScreenshotProtectionEnabled(enabled)
+                                    },
+                                    onToggleBiometric = { enabled ->
+                                        viewModel.setBiometricEnabled(enabled)
+                                    },
+                                    onSelectAutoLockTimeoutSeconds = { seconds ->
+                                        viewModel.setAutoLockTimeoutSeconds(seconds)
+                                    }
+                                )
+                                "settings_language" -> LanguageSettingsScreen(
+                                    currentLanguage = userSettings.language,
+                                    onSelectLanguage = { lang ->
+                                        viewModel.setLanguage(lang)
+                                    }
+                                )
+                                "settings_developer" -> DeveloperSettingsScreen(
+                                    onBeforeExternalFlow = { viewModel.suppressNextAutoLockForExternalFlow() }
+                                )
+                                "settings_web_version" -> WebVersionScreen(
+                                    googleAuthState = googleAuthState,
+                                    requireStepUpAuth = userSettings.biometricEnabled,
+                                    onGoogleSignIn = { viewModel.signInWithGoogle(context) },
+                                    onCheckSyncPinStatus = { viewModel.checkWebSyncPinStatus() },
+                                    onUpdateSyncPin = { newPin -> viewModel.updateWebSyncPin(newPin) },
+                                    onBeforeExternalFlow = { viewModel.suppressNextAutoLockForExternalFlow() }
+                                )
+                                "theme_engine" -> ThemeEngineScreen(
+                                    currentDesignStyle = userSettings.designStyle,
+                                    currentThemeMode = userSettings.themeMode,
+                                    onSelectDesignStyle = { style ->
+                                        viewModel.setDesignStyle(style)
+                                    },
+                                    onSelectThemeMode = { mode ->
+                                        viewModel.setThemeMode(mode)
+                                    }
+                                )
+                                "liquid_glass_demo" -> LiquidGlassDemoScreen(
+                                    isLabActive = userSettings.liquidGlassLabEnabled,
+                                    onToggleLabActive = { enabled ->
+                                        viewModel.setLiquidGlassLabEnabled(enabled)
+                                    },
+                                    initialCornerRadiusDp = userSettings.liquidGlassCornerRadiusDp,
+                                    initialBlurRadiusDp = userSettings.liquidGlassBlurRadiusDp,
+                                    initialRefractionStrength = userSettings.liquidGlassRefractionStrength,
+                                    initialEdgeFalloff = userSettings.liquidGlassEdgeFalloff,
+                                    initialLensZoom = userSettings.liquidGlassLensZoom,
+                                    initialRefractionCurve = userSettings.liquidGlassRefractionCurve,
+                                    initialChromaticDispersion = userSettings.liquidGlassChromaticDispersion,
+                                    initialSpecularStrength = userSettings.liquidGlassSpecularStrength,
+                                    initialTintAlpha = userSettings.liquidGlassTintAlpha,
+                                    initialAccentGlowAlpha = userSettings.liquidGlassAccentGlowAlpha,
+                                    onOpticsChanged = { c, b, r, ef, lz, rc, cd, sp, ta, ag ->
+                                        viewModel.updateLiquidGlassLabOptics(
+                                            cornerRadiusDp = c,
+                                            blurRadiusDp = b,
+                                            refractionStrength = r,
+                                            edgeFalloff = ef,
+                                            lensZoom = lz,
+                                            refractionCurve = rc,
+                                            chromaticDispersion = cd,
+                                            specularStrength = sp,
+                                            tintAlpha = ta,
+                                            accentGlowAlpha = ag,
+                                            commitSync = false
+                                        )
+                                    },
+                                    onCommitOptics = { c, b, r, ef, lz, rc, cd, sp, ta, ag ->
+                                        viewModel.updateLiquidGlassLabOptics(
+                                            cornerRadiusDp = c,
+                                            blurRadiusDp = b,
+                                            refractionStrength = r,
+                                            edgeFalloff = ef,
+                                            lensZoom = lz,
+                                            refractionCurve = rc,
+                                            chromaticDispersion = cd,
+                                            specularStrength = sp,
+                                            tintAlpha = ta,
+                                            accentGlowAlpha = ag,
+                                            commitSync = true
+                                        )
+                                    },
+                                    onResetOptics = {
+                                        viewModel.resetLiquidGlassLabOptics()
+                                    }
+                                )
+                            }
+                        }
                         SidebarDrawer(
                             selectedRoute = currentRoute,
                             onNavigate = { route ->
@@ -888,7 +1145,19 @@ private fun AuthenticatedVaultContent(
                             onBeforeExternalFlow = {
                                 viewModel.suppressNextAutoLockForExternalFlow()
                             },
-                            googleAuthState = googleAuthState
+                            googleAuthState = googleAuthState,
+                            settingsSubRoute = drawerSettingsRoute,
+                            onOpenSettingsSubPage = { route ->
+                                drawerSettingsRoute = route
+                            },
+                            onBackFromSettingsSubPage = navigateBackInDrawerSettings,
+                            settingsSubPageContent = { subRoute ->
+                                renderSettingsRouteContent(
+                                    subRoute,
+                                    { childRoute -> drawerSettingsRoute = childRoute },
+                                    true
+                                )
+                            }
                         )
                     }
                 }
@@ -1227,10 +1496,19 @@ private fun AuthenticatedVaultContent(
                                                             HubBottomBar(
                                                                 currentRoute = currentRoute,
                                                                 onRouteSelect = { currentRoute = it },
+                                                                isRefreshingSquare = isRefreshingSquareMarket,
                                                                 onQuickAddClick = {
-                                                                    editingHubTransaction = null
-                                                                    addTransactionType = TransactionType.EXPENSE
-                                                                    showAddTransactionDialog = true
+                                                                    when (currentRoute) {
+                                                                        "cards" -> hubAddCardRequestToken += 1
+                                                                        "keys" -> hubAddKeyRequestToken += 1
+                                                                        "ccps" -> hubAddCcpRequestToken += 1
+                                                                        "square" -> viewModel.refreshSquareMarketData(force = true, showFeedback = true)
+                                                                        else -> {
+                                                                            editingHubTransaction = null
+                                                                            addTransactionType = TransactionType.EXPENSE
+                                                                            showAddTransactionDialog = true
+                                                                        }
+                                                                    }
                                                                 },
                                                                 frameless = true
                                                             )
@@ -1430,6 +1708,8 @@ private fun AuthenticatedVaultContent(
                                     isOnline = isHomeOnline,
                                     isSynced = isHomeSynced,
                                     onRetrySync = { viewModel.retryHomeCloudSync() },
+                                    externalAddCardRequestToken = hubAddCardRequestToken,
+                                    onConsumeAddCardRequest = { hubAddCardRequestToken = 0 },
                                     binancePortfolioTotalUsd = binancePortfolioTotalUsd,
                                     binanceHoldingsCount = binanceHoldings.size,
                                     onOpenDashboard = { currentRoute = "dashboard_details" },
@@ -1496,6 +1776,8 @@ private fun AuthenticatedVaultContent(
                                     onSelectKeyForActions = { selectedKeyIdForActions = it },
                                     editRequestedKeyId = editRequestedKeyId,
                                     onConsumeEditRequest = { editRequestedKeyId = null },
+                                    externalAddKeyRequestToken = hubAddKeyRequestToken,
+                                    onConsumeAddKeyRequest = { hubAddKeyRequestToken = 0 },
                                     onToggleExpandKey = { viewModel.toggleKeyExpanded(it) },
                                     onToggleRevealKey = { viewModel.toggleKeyRevealed(it) },
                                     onCollapseAllKeys = { viewModel.collapseAllKeys() },
@@ -1550,6 +1832,8 @@ private fun AuthenticatedVaultContent(
                                     onSelectCcpForActions = { selectedCcpIdForActions = it },
                                     editRequestedCcpId = editRequestedCcpId,
                                     onConsumeEditRequest = { editRequestedCcpId = null },
+                                    externalAddCcpRequestToken = hubAddCcpRequestToken,
+                                    onConsumeAddCcpRequest = { hubAddCcpRequestToken = 0 },
                                     onToggleExpandCcp = { viewModel.toggleCcpExpanded(it) },
                                     onToggleHideCcp = { viewModel.toggleCcpHidden(it) },
                                     onCollapseAllCcps = { viewModel.collapseAllCcps() },
@@ -1678,6 +1962,15 @@ private fun AuthenticatedVaultContent(
                                     },
                                     onClearAllSuggestions = {
                                         viewModel.clearAllSmsSuggestions()
+                                    },
+                                    onAddTransactionFromBalanceLog = { snapshot, effectiveDelta, overrideType, customCategory, customReasonOrSource ->
+                                        viewModel.addTransactionFromBalanceLog(
+                                            snapshot = snapshot,
+                                            effectiveDelta = effectiveDelta,
+                                            overrideType = overrideType,
+                                            customCategory = customCategory,
+                                            customReasonOrSource = customReasonOrSource
+                                        )
                                     },
                                     onRecordTaxAsExpense = { anomalyId ->
                                         viewModel.recordTaxAnomalyAsExpense(anomalyId)
@@ -3689,6 +3982,7 @@ fun LiquidGlassBottomBar(
 fun HubBottomBar(
     currentRoute: String,
     onRouteSelect: (String) -> Unit,
+    isRefreshingSquare: Boolean = false,
     onQuickAddClick: () -> Unit = {},
     frameless: Boolean = false
 ) {
@@ -3833,7 +4127,29 @@ fun HubBottomBar(
             }
         }
 
-        // Detached Circular Royal Violet "+" Quick Add FAB
+        // Detached Circular Royal Violet contextual action FAB (+ for Cards/Keys/CCP's, Refresh for Square)
+        val isSquareTab = currentRoute == "square"
+        val fabIcon = if (isSquareTab) Icons.Default.Refresh else Icons.Default.Add
+        val fabContentDescription = when (currentRoute) {
+            "cards" -> if (isArabic) "إضافة بطاقة" else "Add card"
+            "keys" -> if (isArabic) "إضافة مفتاح" else "Add key"
+            "ccps" -> if (isArabic) "إضافة حساب بريدي" else "Add CCP account"
+            "square" -> if (isArabic) "تحديث الأسعار" else "Refresh rates"
+            else -> if (isArabic) "إضافة" else "Add"
+        }
+        val fabSpinRotation = if (isSquareTab && isRefreshingSquare) {
+            val spinTransition = rememberInfiniteTransition(label = "hub_fab_square_refresh_spin")
+            spinTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 850, easing = LinearEasing)
+                ),
+                label = "hub_fab_square_refresh_angle"
+            ).value
+        } else {
+            0f
+        }
         if (optics.enabled) {
             LiquidGlassSurface(
                 modifier = Modifier
@@ -3860,10 +4176,12 @@ fun HubBottomBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = if (isArabic) "إضافة معاملة" else "Add transaction",
+                        imageVector = fabIcon,
+                        contentDescription = fabContentDescription,
                         tint = Color.White,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier
+                            .size(26.dp)
+                            .graphicsLayer { rotationZ = fabSpinRotation }
                     )
                 }
             }
@@ -3895,10 +4213,12 @@ fun HubBottomBar(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = if (isArabic) "إضافة معاملة" else "Add transaction",
+                    imageVector = fabIcon,
+                    contentDescription = fabContentDescription,
                     tint = Color.White,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier
+                        .size(26.dp)
+                        .graphicsLayer { rotationZ = fabSpinRotation }
                 )
             }
         }

@@ -183,6 +183,8 @@ fun KeysScreen(
     onSelectKeyForActions: (String?) -> Unit = {},
     editRequestedKeyId: String? = null,
     onConsumeEditRequest: () -> Unit = {},
+    externalAddKeyRequestToken: Int = 0,
+    onConsumeAddKeyRequest: () -> Unit = {},
     onToggleExpandKey: (String) -> Unit = {},
     onToggleRevealKey: (String) -> Unit = {},
     onCollapseAllKeys: () -> Unit = {},
@@ -294,6 +296,14 @@ fun KeysScreen(
                 showAddOrEditDialog = true
             }
             onConsumeEditRequest()
+        }
+    }
+
+    LaunchedEffect(externalAddKeyRequestToken) {
+        if (externalAddKeyRequestToken > 0) {
+            editingKey = null
+            showAddOrEditDialog = true
+            onConsumeAddKeyRequest()
         }
     }
 

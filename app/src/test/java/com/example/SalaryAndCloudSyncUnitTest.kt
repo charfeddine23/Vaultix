@@ -15,6 +15,7 @@ import com.example.viewmodel.computeCloudSyncedArchivedSmsFingerprint
 import com.example.viewmodel.computeCloudSyncedDebtsFingerprint
 import com.example.viewmodel.computeCloudSyncedSettingsFingerprint
 import com.example.viewmodel.computeCloudSyncedTransactionsFingerprint
+import com.example.viewmodel.computeSalaryCycleBoundsMillis
 import com.example.viewmodel.resolveHomeSyncUiFlags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -338,5 +339,64 @@ class SalaryAndCloudSyncUnitTest {
 
         val unreadableSecretsVault = emptyVault.copy(secretsDecryptionFailed = true)
         assertTrue(unreadableSecretsVault.hasExistingCloudData())
+    }
+
+    @Test
+    fun salaryCycleBoundsRespectPaydayShortMonthsAndYearRollover() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        fun utcMillis(year: Int, monthZeroBased: Int, day: Int, hour: Int = 0, min: Int = 0): Long {
+            return java.util.Calendar.getInstance(utc).apply {
+                clear()
+                set(year, monthZeroBased, day, hour, min, 0)
+            }.timeInMillis
+        }
+
+        // Payday = 1 -> standard calendar month
+        val (p1Start, p1End) = computeSalaryCycleBoundsMillis(
+            referenceMillis = utcMillis(2026, java.util.Calendar.DECEMBER, 19, 12, 0),
+            paydayOfMonth = 1,
+            timeZone = utc
+        )
+        assertEquals(utcMillis(2026, java.util.Calendar.DECEMBER, 1), p1Start)
+        assertEquals(utcMillis(2027, java.util.Calendar.JANUARY, 1), p1End)
+
+        // Payday = 25, before payday (Dec 19) -> Nov 25 to Dec 25
+        val (p25BeforeStart, p25BeforeEnd) = computeSalaryCycleBoundsMillis(
+            referenceMillis = utcMillis(2026, java.util.Calendar.DECEMBER, 19, 12, 0),
+            paydayOfMonth = 25,
+            timeZone = utc
+        )
+        assertEquals(utcMillis(2026, java.util.Calendar.NOVEMBER, 25), p25BeforeStart)
+        assertEquals(utcMillis(2026, java.util.Calendar.DECEMBER, 25), p25BeforeEnd)
+        assertTrue(p25BeforeStart in p25BeforeStart until p25BeforeEnd)
+        assertFalse((p25BeforeStart - 1L) in p25BeforeStart until p25BeforeEnd)
+        assertFalse(p25BeforeEnd in p25BeforeStart until p25BeforeEnd)
+
+        // Payday = 25, on payday (Dec 25) -> Dec 25 to Jan 25 (year rollover)
+        val (p25OnStart, p25OnEnd) = computeSalaryCycleBoundsMillis(
+            referenceMillis = utcMillis(2026, java.util.Calendar.DECEMBER, 25, 0, 0),
+            paydayOfMonth = 25,
+            timeZone = utc
+        )
+        assertEquals(utcMillis(2026, java.util.Calendar.DECEMBER, 25), p25OnStart)
+        assertEquals(utcMillis(2027, java.util.Calendar.JANUARY, 25), p25OnEnd)
+
+        // Payday = 25, in early January -> Dec 25 prev year to Jan 25
+        val (janStart, janEnd) = computeSalaryCycleBoundsMillis(
+            referenceMillis = utcMillis(2027, java.util.Calendar.JANUARY, 10, 9, 0),
+            paydayOfMonth = 25,
+            timeZone = utc
+        )
+        assertEquals(utcMillis(2026, java.util.Calendar.DECEMBER, 25), janStart)
+        assertEquals(utcMillis(2027, java.util.Calendar.JANUARY, 25), janEnd)
+
+        // Payday = 31, March 10 2026 (non-leap Feb) -> Feb 28 to Mar 31
+        val (p31Start, p31End) = computeSalaryCycleBoundsMillis(
+            referenceMillis = utcMillis(2026, java.util.Calendar.MARCH, 10, 9, 0),
+            paydayOfMonth = 31,
+            timeZone = utc
+        )
+        assertEquals(utcMillis(2026, java.util.Calendar.FEBRUARY, 28), p31Start)
+        assertEquals(utcMillis(2026, java.util.Calendar.MARCH, 31), p31End)
     }
 }

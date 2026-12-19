@@ -176,6 +176,8 @@ fun CcpsScreen(
     onSelectCcpForActions: (String?) -> Unit = {},
     editRequestedCcpId: String? = null,
     onConsumeEditRequest: () -> Unit = {},
+    externalAddCcpRequestToken: Int = 0,
+    onConsumeAddCcpRequest: () -> Unit = {},
     onToggleExpandCcp: (String) -> Unit = {},
     onToggleHideCcp: (String) -> Unit = {},
     onCollapseAllCcps: () -> Unit = {},
@@ -282,6 +284,14 @@ fun CcpsScreen(
                 showAddOrEditDialog = true
             }
             onConsumeEditRequest()
+        }
+    }
+
+    LaunchedEffect(externalAddCcpRequestToken) {
+        if (externalAddCcpRequestToken > 0) {
+            editingAccount = null
+            showAddOrEditDialog = true
+            onConsumeAddCcpRequest()
         }
     }
 

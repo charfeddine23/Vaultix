@@ -2,15 +2,24 @@ package com.example.ui.components
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
@@ -29,7 +39,9 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Dashboard
@@ -44,11 +56,14 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,9 +71,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cloud.GoogleAuthUiState
@@ -70,15 +87,104 @@ import com.example.ui.i18n.ArabicStrings
 import com.example.ui.i18n.DEVELOPER_CONTACT_TITLE
 import com.example.ui.i18n.DEVELOPER_CONTACT_URL
 import com.example.ui.i18n.DEVELOPER_NAME
+import com.example.ui.i18n.StringsBundle
 import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.LiquidGlassTheme
 import com.example.ui.theme.LocalAdaptiveDimens
+import com.example.ui.theme.LocalAdaptiveLayoutInfo
 import com.example.ui.theme.ProvideOpaqueSettingsSurface
 import com.example.ui.theme.VaultixBrandOrange
 import com.example.ui.theme.VaultixBrandOrangeLight
 import com.example.ui.theme.contrastInk
 import com.example.ui.theme.solidOver
 import com.example.update.AppUpdateUiState
+
+private fun drawerSettingsRouteDepth(route: String?): Int = when (route) {
+    null -> 0
+    "settings_backups_restore",
+    "access_permissions",
+    "theme_engine",
+    "liquid_glass_demo" -> 2
+    else -> 1
+}
+
+private data class DrawerSettingsHeaderSpec(
+    val title: String,
+    val icon: ImageVector,
+    val tint: Color
+)
+
+@Composable
+private fun resolveDrawerSettingsHeader(
+    route: String,
+    isArabic: Boolean,
+    strings: StringsBundle,
+    isSignedIn: Boolean
+): DrawerSettingsHeaderSpec {
+    val colors = LiquidGlassTheme.colors
+    return when (route) {
+        "settings_account" -> DrawerSettingsHeaderSpec(
+            title = if (isArabic) "الحساب والسحابة" else "Account & Cloud",
+            icon = Icons.Default.ManageAccounts,
+            tint = if (isSignedIn) colors.adaptiveEmerald else colors.primaryNeon
+        )
+        "settings_backups_restore" -> DrawerSettingsHeaderSpec(
+            title = strings.backupDriveTitle,
+            icon = Icons.Default.CloudUpload,
+            tint = colors.adaptiveCyan
+        )
+        "settings_authorisation" -> DrawerSettingsHeaderSpec(
+            title = if (isArabic) "التراخيص (Authorisation)" else "Authorisation",
+            icon = Icons.Default.AdminPanelSettings,
+            tint = colors.adaptiveAmber
+        )
+        "access_permissions" -> DrawerSettingsHeaderSpec(
+            title = if (isArabic) "صلاحيات الوصول" else "Access Permissions",
+            icon = Icons.Default.AdminPanelSettings,
+            tint = colors.adaptiveAmber
+        )
+        "settings_appearance" -> DrawerSettingsHeaderSpec(
+            title = if (isArabic) "المظهر (Appearance)" else "Appearance",
+            icon = Icons.Default.Palette,
+            tint = colors.secondaryNeon
+        )
+        "theme_engine" -> DrawerSettingsHeaderSpec(
+            title = if (isArabic) "محرك الثيمات" else "Theme Engine",
+            icon = Icons.Default.Palette,
+            tint = colors.secondaryNeon
+        )
+        "liquid_glass_demo" -> DrawerSettingsHeaderSpec(
+            title = if (isArabic) "مختبر الزجاج السائل" else "Liquid Glass Lab",
+            icon = Icons.Default.BlurOn,
+            tint = colors.adaptiveCyan
+        )
+        "settings_security" -> DrawerSettingsHeaderSpec(
+            title = if (isArabic) "الأمان (Security)" else "Security",
+            icon = Icons.Default.Shield,
+            tint = colors.adaptiveEmerald
+        )
+        "settings_language" -> DrawerSettingsHeaderSpec(
+            title = if (isArabic) "اللغة (Language)" else "Language",
+            icon = Icons.Default.Translate,
+            tint = colors.adaptiveCyan
+        )
+        "settings_web_version" -> DrawerSettingsHeaderSpec(
+            title = "Web Version",
+            icon = Icons.Default.Language,
+            tint = colors.adaptiveCyan
+        )
+        "settings_developer" -> DrawerSettingsHeaderSpec(
+            title = if (isArabic) "المطور" else "Developer",
+            icon = Icons.Default.Person,
+            tint = colors.adaptiveEmerald
+        )
+        else -> DrawerSettingsHeaderSpec(
+            title = strings.settingsTitle,
+            icon = Icons.Default.ManageAccounts,
+            tint = colors.primaryNeon
+        )
+    }
+}
 
 @Composable
 fun SidebarDrawer(
@@ -91,6 +197,10 @@ fun SidebarDrawer(
     onTogglePowerSaving: (Boolean) -> Unit = {},
     onBeforeExternalFlow: () -> Unit = {},
     googleAuthState: GoogleAuthUiState = GoogleAuthUiState.SignedOut,
+    settingsSubRoute: String? = null,
+    onOpenSettingsSubPage: (String) -> Unit = onNavigate,
+    onBackFromSettingsSubPage: () -> Unit = {},
+    settingsSubPageContent: @Composable (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     ProvideOpaqueSettingsSurface {
@@ -98,8 +208,24 @@ fun SidebarDrawer(
     val colors = LiquidGlassTheme.colors
     val context = LocalContext.current
     val dimens = LocalAdaptiveDimens.current
+    val layoutInfo = LocalAdaptiveLayoutInfo.current
+    val layoutDirection = LocalLayoutDirection.current
     val isArabic = strings is ArabicStrings
     val signedIn = googleAuthState as? GoogleAuthUiState.SignedIn
+    val reduceMotion = userSettings.reduceMotionEnabled || userSettings.powerSavingModeEnabled
+    val drawerSubPageDimens = remember(dimens) {
+        dimens.copy(screenPaddingH = 12.dp)
+    }
+    val drawerSubPageLayoutInfo = remember(layoutInfo) {
+        layoutInfo.copy(
+            isCompactPhone = true,
+            isTablet = false,
+            isLargeTablet = false,
+            columns = 1,
+            gridColumns = 1,
+            useNavRail = false
+        )
+    }
 
     Box(
         modifier = modifier
@@ -114,12 +240,104 @@ fun SidebarDrawer(
                     )
                 )
             )
-            .padding(horizontal = dimens.cardPadding, vertical = dimens.cardPaddingLarge)
     ) {
+        AnimatedContent(
+            targetState = settingsSubRoute,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val forward = drawerSettingsRouteDepth(targetState) >= drawerSettingsRouteDepth(initialState)
+                val dir = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
+                if (reduceMotion) {
+                    fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+                } else {
+                    val slideIn = slideInHorizontally(tween(240)) { fullWidth ->
+                        val sign = if (forward) 1 else -1
+                        sign * dir * (fullWidth / 3)
+                    } + fadeIn(tween(200))
+                    val slideOut = slideOutHorizontally(tween(220)) { fullWidth ->
+                        val sign = if (forward) -1 else 1
+                        sign * dir * (fullWidth / 4)
+                    } + fadeOut(tween(160))
+                    slideIn togetherWith slideOut
+                }
+            },
+            label = "drawer_settings_page_transition"
+        ) { activeSubRoute ->
+            if (activeSubRoute != null) {
+                val headerSpec = resolveDrawerSettingsHeader(
+                    route = activeSubRoute,
+                    isArabic = isArabic,
+                    strings = strings,
+                    isSignedIn = signedIn != null
+                )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onBackFromSettingsSubPage,
+                            modifier = Modifier.testTag("drawer_settings_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = if (isArabic) "رجوع" else "Back",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(headerSpec.tint.copy(alpha = 0.16f).solidOver(colors.bgStart)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = headerSpec.icon,
+                                contentDescription = null,
+                                tint = headerSpec.tint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = headerSpec.title,
+                            color = colors.textPrimary,
+                            fontFamily = hubDisplayFont(isArabic),
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        )
+                    }
+                    HorizontalDivider(color = colors.glassBorderSubtle, thickness = 0.8.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        CompositionLocalProvider(
+                            LocalEdgeFadeOuterPadding provides PaddingValues(0.dp),
+                            LocalAdaptiveDimens provides drawerSubPageDimens,
+                            LocalAdaptiveLayoutInfo provides drawerSubPageLayoutInfo
+                        ) {
+                            settingsSubPageContent(activeSubRoute)
+                        }
+                    }
+                }
+            } else {
         Column(
             modifier = Modifier
                 .fillMaxHeight()
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .padding(horizontal = dimens.cardPadding, vertical = dimens.cardPaddingLarge)
         ) {
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -260,9 +478,9 @@ fun SidebarDrawer(
                     icon = Icons.Default.ManageAccounts,
                     title = if (isArabic) "الحساب (Account)" else "Account",
                     iconTint = if (signedIn != null) colors.adaptiveEmerald else colors.primaryNeon,
-                    isSelected = selectedRoute == "settings_account",
+                    isSelected = selectedRoute == "settings_account" || selectedRoute == "settings_backups_restore",
                     testTag = "settings_category_account",
-                    onClick = { onNavigate("settings_account") }
+                    onClick = { onOpenSettingsSubPage("settings_account") }
                 )
 
                 // Button 2: Authorisation
@@ -272,7 +490,7 @@ fun SidebarDrawer(
                     iconTint = colors.adaptiveAmber,
                     isSelected = selectedRoute == "settings_authorisation" || selectedRoute == "access_permissions",
                     testTag = "settings_category_authorisation",
-                    onClick = { onNavigate("settings_authorisation") }
+                    onClick = { onOpenSettingsSubPage("settings_authorisation") }
                 )
 
                 // Button 3: Appearance
@@ -283,7 +501,7 @@ fun SidebarDrawer(
                     isSelected = selectedRoute == "settings_appearance" || selectedRoute == "theme_engine" || selectedRoute == "liquid_glass_demo",
                     badgeText = if (userSettings.liquidGlassLabEnabled) "GLASS" else null,
                     testTag = "settings_category_appearance",
-                    onClick = { onNavigate("settings_appearance") }
+                    onClick = { onOpenSettingsSubPage("settings_appearance") }
                 )
 
                 // Button 4: Security
@@ -293,7 +511,7 @@ fun SidebarDrawer(
                     iconTint = colors.adaptiveEmerald,
                     isSelected = selectedRoute == "settings_security",
                     testTag = "settings_category_security",
-                    onClick = { onNavigate("settings_security") }
+                    onClick = { onOpenSettingsSubPage("settings_security") }
                 )
 
                 // Button 5: Language
@@ -303,7 +521,7 @@ fun SidebarDrawer(
                     iconTint = colors.adaptiveCyan,
                     isSelected = selectedRoute == "settings_language",
                     testTag = "settings_category_language",
-                    onClick = { onNavigate("settings_language") }
+                    onClick = { onOpenSettingsSubPage("settings_language") }
                 )
             }
 
@@ -456,7 +674,7 @@ fun SidebarDrawer(
                     colors.adaptiveCyan.copy(alpha = 0.35f).solidOver(colors.glassCard)
                 },
                 shape = RoundedCornerShape(18.dp),
-                onClick = { onNavigate("settings_web_version") }
+                onClick = { onOpenSettingsSubPage("settings_web_version") }
             ) {
                 Row(
                     modifier = Modifier
@@ -502,7 +720,7 @@ fun SidebarDrawer(
                     .testTag("drawer_developer_card"),
                 backgroundColor = colors.glassSurface,
                 shape = RoundedCornerShape(18.dp),
-                onClick = { onNavigate("settings_developer") }
+                onClick = { onOpenSettingsSubPage("settings_developer") }
             ) {
                 Column(
                     modifier = Modifier
@@ -613,6 +831,8 @@ fun SidebarDrawer(
                         )
                     }
                 }
+            }
+        }
             }
         }
     }

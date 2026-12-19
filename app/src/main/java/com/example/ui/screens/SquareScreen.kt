@@ -595,15 +595,6 @@ fun SquareScreen(
                     }
                     add(
                         AuraHubTopAction(
-                            icon = Icons.Default.Refresh,
-                            contentDescription = if (isArabic) "تحديث الأسعار" else "Refresh rates",
-                            isHighlighted = isRefreshing,
-                            testTag = "square_top_refresh_btn",
-                            onClick = { onRefresh(true) }
-                        )
-                    )
-                    add(
-                        AuraHubTopAction(
                             icon = Icons.Default.Tune,
                             contentDescription = if (isArabic) "إعدادات المزامنة والمصادر" else "Sync & source settings",
                             testTag = "square_top_sync_settings_btn",

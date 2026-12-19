@@ -138,6 +138,65 @@ data class FinancialSummary(
     val pendingDebtsOwedToMe: Double = 0.0
 )
 
+/**
+ * Computes the active monthly billing cycle [startInclusiveMillis, endExclusiveMillis)
+ * anchored to the user's configured Payday (day of month, clamped to each month's actual length).
+ */
+fun computeSalaryCycleBoundsMillis(
+    referenceMillis: Long,
+    paydayOfMonth: Int,
+    timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
+): Pair<Long, Long> {
+    val safePayday = paydayOfMonth.coerceIn(1, 31)
+
+    fun startOfCycleDay(year: Int, month: Int): Long {
+        val cal = Calendar.getInstance(timeZone).apply {
+            clear()
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        cal.set(Calendar.DAY_OF_MONTH, safePayday.coerceIn(1, maxDay))
+        return cal.timeInMillis
+    }
+
+    val nowCal = Calendar.getInstance(timeZone).apply { timeInMillis = referenceMillis }
+    val year = nowCal.get(Calendar.YEAR)
+    val month = nowCal.get(Calendar.MONTH)
+    val day = nowCal.get(Calendar.DAY_OF_MONTH)
+    val thisMonthPayday = safePayday.coerceIn(1, nowCal.getActualMaximum(Calendar.DAY_OF_MONTH))
+
+    val startYear: Int
+    val startMonth: Int
+    val endYear: Int
+    val endMonth: Int
+
+    if (day >= thisMonthPayday) {
+        startYear = year
+        startMonth = month
+        if (month == Calendar.DECEMBER) {
+            endYear = year + 1
+            endMonth = Calendar.JANUARY
+        } else {
+            endYear = year
+            endMonth = month + 1
+        }
+    } else {
+        endYear = year
+        endMonth = month
+        if (month == Calendar.JANUARY) {
+            startYear = year - 1
+            startMonth = Calendar.DECEMBER
+        } else {
+            startYear = year
+            startMonth = month - 1
+        }
+    }
+
+    return startOfCycleDay(startYear, startMonth) to startOfCycleDay(endYear, endMonth)
+}
+
 enum class BackupRestoreOutcome {
     SUCCESS,
     WRONG_PASSWORD_OR_TAMPERED,
@@ -703,9 +762,10 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         allDebts,
         settings
     ) { transactions, debts, userSettings ->
-        val calendar = Calendar.getInstance()
-        val currentYear = calendar.get(Calendar.YEAR)
-        val currentMonth = calendar.get(Calendar.MONTH)
+        val (cycleStartMillis, cycleEndMillis) = computeSalaryCycleBoundsMillis(
+            referenceMillis = System.currentTimeMillis(),
+            paydayOfMonth = userSettings.salaryPayday
+        )
 
         var totalInc = 0.0
         var totalExp = 0.0
@@ -713,16 +773,14 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         var monthExp = 0.0
 
         for (t in transactions) {
-            val transCal = Calendar.getInstance().apply { timeInMillis = t.dateMillis }
-            val isCurrentMonth = transCal.get(Calendar.YEAR) == currentYear &&
-                    transCal.get(Calendar.MONTH) == currentMonth
+            val isCurrentCycle = t.dateMillis in cycleStartMillis until cycleEndMillis
 
             if (t.type == TransactionType.INCOME) {
                 totalInc += t.amount
-                if (isCurrentMonth) monthInc += t.amount
+                if (isCurrentCycle) monthInc += t.amount
             } else {
                 totalExp += t.amount
-                if (isCurrentMonth) monthExp += t.amount
+                if (isCurrentCycle) monthExp += t.amount
             }
         }
 
@@ -6767,6 +6825,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                     val updatedPendingJson = if (current.baridiMobSmsSyncEnabled) {
                         val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson)
                         val existingBaseIds = cleanedExistingPending.map { it.id.removePrefix("bal_op_") }.toSet()
+                        val existingHistoryBaseIds = existingHistory.map { it.id.removePrefix("bal_op_") }.toSet()
                         val deltaOps = AlgPosteSmsAnalyzer.detectBalanceOperationSuggestions(
                             snapshots = mergedHistory,
                             minTimestampMillis = current.smsSyncBaselineTimestampMillis,
@@ -6776,7 +6835,8 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                             op.id !in processed &&
                                 baseKey !in processed &&
                                 "bal_op_$baseKey" !in processed &&
-                                baseKey !in existingBaseIds
+                                baseKey !in existingBaseIds &&
+                                baseKey !in existingHistoryBaseIds
                         }
                         AlgPosteSmsCodec.encodeSuggestions(
                             (deltaOps + cleanedExistingPending).distinctBy { it.id.removePrefix("bal_op_") }
@@ -6989,6 +7049,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                     }
                     val existingBaseIds = cleanedExisting.map { it.id.removePrefix("bal_op_") }.toSet()
 
+                    val existingHistoryBaseIds = existingHistory.map { it.id.removePrefix("bal_op_") }.toSet()
                     val newPending = if (current.baridiMobSmsSyncEnabled) {
                         val deltaOperations = AlgPosteSmsAnalyzer.detectBalanceOperationSuggestions(
                             snapshots = mergedHistory,
@@ -7002,7 +7063,8 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                                 candidate.id !in processed &&
                                     baseKey !in processed &&
                                     "bal_op_$baseKey" !in processed &&
-                                    baseKey !in existingBaseIds
+                                    baseKey !in existingBaseIds &&
+                                    baseKey !in existingHistoryBaseIds
                             }
                     } else {
                         emptyList()
@@ -7526,31 +7588,163 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun suggestionToBalanceLogSnapshot(
+        target: SmsSuggestionEntry,
+        existingHistory: List<SmsBalanceSnapshot>,
+        fallbackBalance: Double
+    ): SmsBalanceSnapshot {
+        val baseKey = target.id.removePrefix("bal_op_")
+        val refBalance = existingHistory
+            .filter { it.timestampMillis <= target.receivedAtMillis }
+            .maxByOrNull { it.timestampMillis }
+            ?.balance
+            ?: fallbackBalance.takeIf { it >= 0.0 }
+            ?: 0.0
+        return SmsBalanceSnapshot(
+            id = baseKey,
+            sender = target.sender.ifBlank { "ALG Poste" },
+            balance = refBalance,
+            transactionAmount = target.amount,
+            hasTransaction = true,
+            isExpense = target.transactionType == TransactionType.EXPENSE,
+            hasExplicitFeeKeyword = false,
+            timestampMillis = target.receivedAtMillis,
+            rawBody = target.rawBody
+        )
+    }
+
     fun dismissSmsSuggestion(suggestionId: String) {
         prefsManager.updateSettings(commitSync = true) { current ->
             val baseKey = suggestionId.removePrefix("bal_op_")
-            val remaining = AlgPosteSmsCodec.parseSuggestions(current.pendingSmsSuggestionsJson)
-                .filterNot { it.id == suggestionId || it.id.removePrefix("bal_op_") == baseKey }
+            val pending = AlgPosteSmsCodec.parseSuggestions(current.pendingSmsSuggestionsJson)
+            val dismissed = pending.firstOrNull { it.id == suggestionId || it.id.removePrefix("bal_op_") == baseKey }
+            val remaining = pending.filterNot { it.id == suggestionId || it.id.removePrefix("bal_op_") == baseKey }
+            val existingHistory = AlgPosteSmsCodec.parseBalanceHistory(current.smsBalanceHistoryJson)
+            val historyBaseIds = existingHistory.map { it.id.removePrefix("bal_op_") }.toSet()
+            val updatedHistory = if (dismissed != null && baseKey !in historyBaseIds) {
+                (existingHistory + suggestionToBalanceLogSnapshot(dismissed, existingHistory, current.latestSmsBalanceAmount))
+                    .distinctBy { it.id }
+                    .sortedBy { it.timestampMillis }
+            } else {
+                existingHistory
+            }
             val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson) +
                 listOf(suggestionId, baseKey, "bal_op_$baseKey")
             current.copy(
                 pendingSmsSuggestionsJson = AlgPosteSmsCodec.encodeSuggestions(remaining),
-                processedSmsKeysJson = AlgPosteSmsCodec.encodeProcessedKeys(processed)
+                processedSmsKeysJson = AlgPosteSmsCodec.encodeProcessedKeys(processed),
+                smsBalanceHistoryJson = AlgPosteSmsCodec.encodeBalanceHistory(updatedHistory)
             )
         }
+        triggerRealtimeCloudSync()
     }
 
     fun clearAllSmsSuggestions() {
         prefsManager.updateSettings(commitSync = true) { current ->
-            val pendingKeys = AlgPosteSmsCodec.parseSuggestions(current.pendingSmsSuggestionsJson)
-                .flatMap { s ->
-                    val base = s.id.removePrefix("bal_op_")
-                    listOf(s.id, base, "bal_op_$base")
-                }
+            val pending = AlgPosteSmsCodec.parseSuggestions(current.pendingSmsSuggestionsJson)
+            val pendingKeys = pending.flatMap { s ->
+                val base = s.id.removePrefix("bal_op_")
+                listOf(s.id, base, "bal_op_$base")
+            }
+            val existingHistory = AlgPosteSmsCodec.parseBalanceHistory(current.smsBalanceHistoryJson)
+            val historyBaseIds = existingHistory.map { it.id.removePrefix("bal_op_") }.toSet()
+            val additions = pending
+                .filter { it.id.removePrefix("bal_op_") !in historyBaseIds }
+                .map { s -> suggestionToBalanceLogSnapshot(s, existingHistory, current.latestSmsBalanceAmount) }
+            val updatedHistory = if (additions.isNotEmpty()) {
+                (existingHistory + additions)
+                    .distinctBy { it.id }
+                    .sortedBy { it.timestampMillis }
+            } else {
+                existingHistory
+            }
             val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson) + pendingKeys
             current.copy(
                 pendingSmsSuggestionsJson = "[]",
-                processedSmsKeysJson = AlgPosteSmsCodec.encodeProcessedKeys(processed)
+                processedSmsKeysJson = AlgPosteSmsCodec.encodeProcessedKeys(processed),
+                smsBalanceHistoryJson = AlgPosteSmsCodec.encodeBalanceHistory(updatedHistory)
+            )
+        }
+        triggerRealtimeCloudSync()
+    }
+
+    fun addTransactionFromBalanceLog(
+        snapshot: SmsBalanceSnapshot,
+        effectiveDelta: Double?,
+        overrideType: TransactionType? = null,
+        customCategory: String? = null,
+        customReasonOrSource: String? = null
+    ) {
+        viewModelScope.launch {
+            val currentSettings = settings.value
+            val isAr = currentSettings.language == "ar"
+            val amount = when {
+                snapshot.hasTransaction && snapshot.transactionAmount > 0.0 -> snapshot.transactionAmount
+                effectiveDelta != null && kotlin.math.abs(effectiveDelta) > 0.005 -> kotlin.math.abs(effectiveDelta)
+                else -> 0.0
+            }
+            if (amount <= 0.005) {
+                _toastEvent.emit(
+                    if (isAr) "لا يوجد مبلغ مالي لإضافته من هذا السطر" else "No transaction amount to add from this entry"
+                )
+                return@launch
+            }
+            val defaultType = when {
+                snapshot.hasTransaction -> if (snapshot.isExpense) TransactionType.EXPENSE else TransactionType.INCOME
+                (effectiveDelta ?: 0.0) >= 0.0 -> TransactionType.INCOME
+                else -> TransactionType.EXPENSE
+            }
+            val finalType = overrideType ?: defaultType
+            val cleanCustomCat = customCategory?.trim()?.takeIf { it.isNotBlank() }
+            val cleanReasonOrSource = customReasonOrSource?.trim()?.takeIf { it.isNotBlank() }
+            val resolvedCategory = cleanCustomCat ?: if (finalType == TransactionType.EXPENSE) "other" else "transfer"
+            val fallbackTitle = if (isAr) {
+                if (finalType == TransactionType.EXPENSE) "مصروف بريدي موب (بريد الجزائر)" else "دخل بريدي موب (بريد الجزائر)"
+            } else {
+                if (finalType == TransactionType.EXPENSE) "BaridiMob Expense (ALG Poste)" else "BaridiMob Income (ALG Poste)"
+            }
+            val title = cleanReasonOrSource ?: fallbackTitle
+            val composedNote = if (cleanReasonOrSource != null) {
+                val prefix = if (finalType == TransactionType.EXPENSE) {
+                    if (isAr) "سبب السحب: $cleanReasonOrSource" else "Reason: $cleanReasonOrSource"
+                } else {
+                    if (isAr) "جهة/سبب الدخل: $cleanReasonOrSource" else "Source/Reason: $cleanReasonOrSource"
+                }
+                "$prefix • ${snapshot.sender}: ${snapshot.rawBody}".take(240)
+            } else {
+                "${snapshot.sender}: ${snapshot.rawBody}".take(240)
+            }
+            withContext(Dispatchers.IO) {
+                activeDao().insertTransaction(
+                    TransactionEntity(
+                        type = finalType,
+                        amount = amount,
+                        category = resolvedCategory,
+                        title = title,
+                        note = composedNote,
+                        dateMillis = snapshot.timestampMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+                    )
+                )
+            }
+            prefsManager.updateSettings(commitSync = true) { current ->
+                val baseKey = snapshot.id.removePrefix("bal_op_")
+                val remaining = AlgPosteSmsCodec.parseSuggestions(current.pendingSmsSuggestionsJson)
+                    .filterNot { it.id == snapshot.id || it.id.removePrefix("bal_op_") == baseKey }
+                val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson) +
+                    listOf(snapshot.id, baseKey, "bal_op_$baseKey")
+                current.copy(
+                    pendingSmsSuggestionsJson = AlgPosteSmsCodec.encodeSuggestions(remaining),
+                    processedSmsKeysJson = AlgPosteSmsCodec.encodeProcessedKeys(processed)
+                )
+            }
+            triggerRealtimeCloudSync()
+            val formattedAmt = formatDzdAmount(amount, if (isAr) "دج" else "DA")
+            _toastEvent.emit(
+                if (finalType == TransactionType.EXPENSE) {
+                    if (isAr) "تمت إضافة $formattedAmt إلى المصاريف" else "Added $formattedAmt to Expenses"
+                } else {
+                    if (isAr) "تمت إضافة $formattedAmt إلى الدخل" else "Added $formattedAmt to Income"
+                }
             )
         }
     }
