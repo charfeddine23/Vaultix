@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.cloud.CloudPendingSyncCache
+import com.example.cloud.CloudPulledVault
 import com.example.cloud.CloudSyncUiState
 import com.example.data.ArchivedAlgPosteSmsEntity
 import com.example.data.DebtEntity
@@ -322,5 +323,20 @@ class SalaryAndCloudSyncUnitTest {
         assertFalse(signedOutRealm.isSyncing)
         assertFalse(signedOutRealm.isSynced)
         assertEquals(SyncState.NO_SYNC_OFFLINE, signedOutRealm.syncState)
+    }
+
+    @Test
+    fun cloudPulledVaultTreatsSecretsDecryptionFailureAsExistingData() {
+        val emptyVault = CloudPulledVault(
+            profile = null,
+            settings = null,
+            secretsDecryptionFailed = false,
+            transactions = emptyList(),
+            debts = emptyList()
+        )
+        assertFalse(emptyVault.hasExistingCloudData())
+
+        val unreadableSecretsVault = emptyVault.copy(secretsDecryptionFailed = true)
+        assertTrue(unreadableSecretsVault.hasExistingCloudData())
     }
 }

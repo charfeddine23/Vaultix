@@ -1091,27 +1091,12 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 return@runCatching true
             }
             @Suppress("DEPRECATION")
-            val hasOtherValidated = cm.allNetworks.any { network ->
+            cm.allNetworks.any { network ->
                 val caps = cm.getNetworkCapabilities(network) ?: return@any false
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             }
-            if (hasOtherValidated) {
-                true
-            } else {
-                // During brief handoffs, activeNetwork may have INTERNET before VALIDATED flips on.
-                activeCaps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                    !activeCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
-            }
-        }.getOrElse {
-            runCatching {
-                val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-                    ?: return@runCatching true
-                val active = cm.activeNetwork ?: return@runCatching false
-                val caps = cm.getNetworkCapabilities(active) ?: return@runCatching false
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            }.getOrDefault(true)
-        }
+        }.getOrDefault(false)
     }
 
     private val _isOnline = MutableStateFlow(checkNetworkConnected(application))
@@ -1217,6 +1202,16 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
     private var lastSyncedArchivedSmsHash: Long = 0L
     @Volatile
     private var lastSyncedAvatarBase64: String = ""
+    @Volatile
+    private var hasPendingRoomSyncWork: Boolean = false
+    @Volatile
+    private var secretsDecryptionBlockedUid: String? = null
+    private val localCloudMutationVersion = java.util.concurrent.atomic.AtomicLong(0L)
+    private val avatarCacheLock = Any()
+    private var cachedAvatarPath: String = ""
+    private var cachedAvatarLastModifiedMs: Long = -1L
+    private var cachedAvatarFileSize: Long = -1L
+    private var cachedAvatarBase64: String = ""
     private val pendingDirtyFieldsLock = Any()
     private val pendingDirtySettingFields = HashSet<String>()
     private val pendingDeletedVaultKeyIds = HashSet<String>()
@@ -1281,6 +1276,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                     } else emptySet()
 
                     val (allAccumulatedDirty, allDeletedKeyIds, allDeletedCcpIds) = synchronized(pendingDirtyFieldsLock) {
+                        localCloudMutationVersion.incrementAndGet()
                         if (deltaFields.isNotEmpty()) {
                             pendingDirtySettingFields.addAll(deltaFields)
                         }
@@ -1395,7 +1391,9 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                                     if (isAr) "انتهت مهلة الاتصال بالسحابة" else "Cloud connection timed out"
                                 )
                             }
-                            startCloudProfileListener(user.uid)
+                            if (!_isHomeRetrySyncing.value) {
+                                startCloudProfileListener(user.uid)
+                            }
                         }
                     } finally {
                         val currentCfg = settings.value
@@ -1445,18 +1443,11 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                             val wasOnline = _isOnline.value
                             val nowOnline = checkNetworkConnected(appCtx)
                             _isOnline.value = nowOnline
-                            val uid = _activeCloudUid.value.ifBlank {
-                                runCatching { firebaseAuth?.currentUser?.uid }.getOrNull().orEmpty()
-                            }
-                            if (nowOnline && _storageRealm.value == StorageRealm.CLOUD_MEMORY) {
-                                if (!_hasCloudSessionSnapshotSynced.value || needsInitialCloudPullBeforePushForUid != null) {
-                                    if (!wasOnline || (_cloudSyncState.value !is CloudSyncUiState.Error && _cloudSyncState.value !is CloudSyncUiState.Syncing)) {
-                                        retryHomeCloudSync(silentIfAlreadySyncing = true)
-                                    }
-                                } else if (!wasOnline || _cloudSyncState.value is CloudSyncUiState.Error || hasPendingUnsyncedCloudWork(uid)) {
-                                    triggerRealtimeCloudSync()
-                                }
-                            }
+                            handleNetworkConnectivityChange(
+                                wasOnline = wasOnline,
+                                nowOnline = nowOnline,
+                                allowRetryWhenAlreadyOnline = true
+                            )
                         }
 
                         override fun onLost(network: Network) {
@@ -1468,22 +1459,13 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                             networkCapabilities: NetworkCapabilities
                         ) {
                             val wasOnline = _isOnline.value
-                            val nowOnline = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                                (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ||
-                                    checkNetworkConnected(appCtx))
+                            val nowOnline = checkNetworkConnected(appCtx)
                             _isOnline.value = nowOnline
-                            val uid = _activeCloudUid.value.ifBlank {
-                                runCatching { firebaseAuth?.currentUser?.uid }.getOrNull().orEmpty()
-                            }
-                            if (nowOnline && _storageRealm.value == StorageRealm.CLOUD_MEMORY) {
-                                if (!_hasCloudSessionSnapshotSynced.value || needsInitialCloudPullBeforePushForUid != null) {
-                                    if (!wasOnline) {
-                                        retryHomeCloudSync(silentIfAlreadySyncing = true)
-                                    }
-                                } else if (!wasOnline || (_cloudSyncState.value is CloudSyncUiState.Error && hasPendingUnsyncedCloudWork(uid))) {
-                                    triggerRealtimeCloudSync()
-                                }
-                            }
+                            handleNetworkConnectivityChange(
+                                wasOnline = wasOnline,
+                                nowOnline = nowOnline,
+                                allowRetryWhenAlreadyOnline = false
+                            )
                         }
                     }
                     cm.registerDefaultNetworkCallback(callback)
@@ -3721,11 +3703,21 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         }
         hasLocalCloudSettingEdits = false
         hasLocalCloudAppearanceEdits = false
+        hasPendingRoomSyncWork = false
+        secretsDecryptionBlockedUid = null
         synchronized(pendingDirtyFieldsLock) {
             pendingDirtySettingFields.clear()
             pendingDeletedVaultKeyIds.clear()
             pendingDeletedCcpIds.clear()
+            localCloudMutationVersion.incrementAndGet()
         }
+        synchronized(avatarCacheLock) {
+            cachedAvatarPath = ""
+            cachedAvatarLastModifiedMs = -1L
+            cachedAvatarFileSize = -1L
+            cachedAvatarBase64 = ""
+        }
+        cloudRepository?.clearCachedDocPaths()
         initialCloudHandshakeDoneForUid = null
         needsInitialCloudPullBeforePushForUid = null
         lastSyncedSettingsHash = 0L
@@ -3737,10 +3729,36 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun encodeAvatarFileToBase64(avatarPath: String): String {
-        if (avatarPath.isBlank()) return ""
+        if (avatarPath.isBlank()) {
+            synchronized(avatarCacheLock) {
+                cachedAvatarPath = ""
+                cachedAvatarLastModifiedMs = -1L
+                cachedAvatarFileSize = -1L
+                cachedAvatarBase64 = ""
+            }
+            return ""
+        }
         return runCatching {
             val file = File(avatarPath)
-            if (!file.exists() || !file.isFile) return ""
+            if (!file.exists() || !file.isFile) {
+                synchronized(avatarCacheLock) {
+                    cachedAvatarPath = avatarPath
+                    cachedAvatarLastModifiedMs = -1L
+                    cachedAvatarFileSize = 0L
+                    cachedAvatarBase64 = ""
+                }
+                return ""
+            }
+            val lastMod = file.lastModified()
+            val fileLen = file.length()
+            synchronized(avatarCacheLock) {
+                if (cachedAvatarPath == avatarPath &&
+                    cachedAvatarLastModifiedMs == lastMod &&
+                    cachedAvatarFileSize == fileLen
+                ) {
+                    return cachedAvatarBase64
+                }
+            }
             val rawBytes = file.readBytes()
             if (rawBytes.isEmpty()) return ""
             val finalBytes = if (rawBytes.size <= 220_000) {
@@ -3752,8 +3770,14 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 bmp.recycle()
                 out.toByteArray()
             }
-            if (finalBytes.size > 230_000) return ""
-            Base64.encodeToString(finalBytes, Base64.NO_WRAP)
+            val encoded = if (finalBytes.size > 230_000) "" else Base64.encodeToString(finalBytes, Base64.NO_WRAP)
+            synchronized(avatarCacheLock) {
+                cachedAvatarPath = avatarPath
+                cachedAvatarLastModifiedMs = lastMod
+                cachedAvatarFileSize = fileLen
+                cachedAvatarBase64 = encoded
+            }
+            encoded
         }.getOrDefault("")
     }
 
@@ -4018,7 +4042,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                                 syncSettings = true,
                                 syncTransactions = true,
                                 syncDebts = true,
-                                syncSecrets = true,
+                                syncSecrets = secretsDecryptionBlockedUid != liveUser.uid,
                                 syncArchivedSms = true
                             )
                         }
@@ -4351,9 +4375,36 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
 
     private class CloudPullInProgressException : IllegalStateException("Cloud pull in progress")
 
+    private fun handleNetworkConnectivityChange(
+        wasOnline: Boolean,
+        nowOnline: Boolean,
+        allowRetryWhenAlreadyOnline: Boolean
+    ) {
+        if (!nowOnline || _storageRealm.value != StorageRealm.CLOUD_MEMORY) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val uid = _activeCloudUid.value.ifBlank {
+                runCatching { firebaseAuth?.currentUser?.uid }.getOrNull().orEmpty()
+            }
+            if (uid.isBlank() || _storageRealm.value != StorageRealm.CLOUD_MEMORY) return@launch
+            if (!_hasCloudSessionSnapshotSynced.value || needsInitialCloudPullBeforePushForUid != null) {
+                val cloudState = _cloudSyncState.value
+                val shouldRetry = !wasOnline || (
+                    allowRetryWhenAlreadyOnline &&
+                        cloudState !is CloudSyncUiState.Error &&
+                        cloudState !is CloudSyncUiState.Syncing
+                    )
+                if (shouldRetry) {
+                    retryHomeCloudSync(silentIfAlreadySyncing = true)
+                }
+            } else if (!wasOnline || hasPendingUnsyncedCloudWork(uid)) {
+                triggerRealtimeCloudSync()
+            }
+        }
+    }
+
     private fun hasPendingUnsyncedCloudWork(uid: String): Boolean {
         if (_storageRealm.value != StorageRealm.CLOUD_MEMORY || uid.isBlank()) return false
-        if (hasLocalCloudSettingEdits || hasLocalCloudAppearanceEdits) return true
+        if (hasLocalCloudSettingEdits || hasLocalCloudAppearanceEdits || hasPendingRoomSyncWork) return true
         if (needsInitialCloudPullBeforePushForUid == uid || initialCloudHandshakeDoneForUid != uid) return true
         if (CloudPendingSyncCache.loadPendingWithDirtyFields(getApplication(), uid) != null) return true
         val latestSettings = settings.value
@@ -4445,7 +4496,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 IllegalStateException("User signed out")
             )
             if (activeUser.uid != uid || !settings.value.hasLocalAccount) return@withLock Result.success(Unit)
-            if (isApplyingCloudPull && !forceSettingsAndSecrets) {
+            if ((isApplyingCloudPull || (!_hasCloudSessionSnapshotSynced.value && (_isHomeRetrySyncing.value || _isInitialCloudLaunchSyncPending.value))) && !forceSettingsAndSecrets) {
                 return@withLock Result.failure(CloudPullInProgressException())
             }
 
@@ -4524,12 +4575,14 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
 
             var pass = 0
             var allSyncedCleanly = false
+            var lastClearedMutationVersion = localCloudMutationVersion.get()
             while (pass < 3) {
                 pass++
                 if (_storageRealm.value != StorageRealm.CLOUD_MEMORY) break
                 val latestUser = firebaseAuth?.currentUser ?: break
                 if (latestUser.uid != uid || !settings.value.hasLocalAccount) break
 
+                val mutationVersionAtStart = localCloudMutationVersion.get()
                 val latestSettings = settings.value
                 val txList = activeDao().getAllTransactionsList()
                 val debtList = activeDao().getAllDebtsList()
@@ -4546,6 +4599,9 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 val txChanged = tHash != lastSyncedTxHash
                 val debtChanged = dHash != lastSyncedDebtHash
                 val archivedChanged = aHash != lastSyncedArchivedSmsHash
+                if (txChanged || debtChanged || archivedChanged) {
+                    hasPendingRoomSyncWork = true
+                }
                 forceOnce = false
 
                 if (!settingsChanged && !avatarChanged && !txChanged && !debtChanged && !archivedChanged) {
@@ -4558,11 +4614,13 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                             debtCount = debtList.size
                         )
                     }
+                    lastClearedMutationVersion = mutationVersionAtStart
                     allSyncedCleanly = true
                     break
                 }
 
                 _cloudSyncState.value = CloudSyncUiState.Syncing
+                val canPushSecrets = secretsDecryptionBlockedUid != uid
                 val pushRes = repo.pushVaultToCloud(
                     user = latestUser,
                     settings = latestSettings,
@@ -4573,7 +4631,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                     syncSettings = settingsChanged,
                     syncTransactions = txChanged,
                     syncDebts = debtChanged,
-                    syncSecrets = settingsChanged || avatarChanged,
+                    syncSecrets = (settingsChanged || avatarChanged) && canPushSecrets,
                     syncArchivedSms = archivedChanged
                 )
                 val summary = pushRes.getOrElse { err ->
@@ -4597,25 +4655,36 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 // Check if another edit occurred during the network push; if not, we're up to date
                 val afterSettings = settings.value
                 val afterAvatar = encodeAvatarFileToBase64(afterSettings.profileAvatarPath)
-                if (computeCloudSyncedSettingsFingerprint(afterSettings) == lastSyncedSettingsHash &&
+                if (localCloudMutationVersion.get() == mutationVersionAtStart &&
+                    computeCloudSyncedSettingsFingerprint(afterSettings) == lastSyncedSettingsHash &&
                     afterAvatar == lastSyncedAvatarBase64 &&
                     computeCloudSyncedTransactionsFingerprint(activeDao().getAllTransactionsList()) == lastSyncedTxHash &&
                     computeCloudSyncedDebtsFingerprint(activeDao().getAllDebtsList()) == lastSyncedDebtHash &&
                     computeCloudSyncedArchivedSmsFingerprint(activeDao().getAllArchivedAlgPosteSmsList()) == lastSyncedArchivedSmsHash
                 ) {
+                    lastClearedMutationVersion = mutationVersionAtStart
                     allSyncedCleanly = true
                     break
                 }
             }
             if (allSyncedCleanly) {
-                hasLocalCloudSettingEdits = false
-                hasLocalCloudAppearanceEdits = false
+                var clearedAll = false
                 synchronized(pendingDirtyFieldsLock) {
-                    pendingDirtySettingFields.clear()
-                    pendingDeletedVaultKeyIds.clear()
-                    pendingDeletedCcpIds.clear()
+                    if (localCloudMutationVersion.get() == lastClearedMutationVersion) {
+                        hasLocalCloudSettingEdits = false
+                        hasLocalCloudAppearanceEdits = false
+                        hasPendingRoomSyncWork = false
+                        pendingDirtySettingFields.clear()
+                        pendingDeletedVaultKeyIds.clear()
+                        pendingDeletedCcpIds.clear()
+                        clearedAll = true
+                    }
                 }
-                CloudPendingSyncCache.clear(appCtx, uid)
+                if (clearedAll) {
+                    CloudPendingSyncCache.clear(appCtx, uid)
+                } else {
+                    cloudSyncTriggerFlow.tryEmit(Unit)
+                }
             }
             Result.success(Unit)
         }
@@ -5294,7 +5363,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                                         syncSettings = true,
                                         syncTransactions = tChanged || finalTx.isNotEmpty(),
                                         syncDebts = dChanged || finalDebts.isNotEmpty(),
-                                        syncSecrets = true,
+                                        syncSecrets = secretsDecryptionBlockedUid != activeUser.uid,
                                         syncArchivedSms = sSmsChanged || finalSms.isNotEmpty()
                                     )
                                 }.getOrNull()
@@ -5671,7 +5740,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                             syncSettings = true,
                             syncTransactions = txList.isNotEmpty(),
                             syncDebts = debtList.isNotEmpty(),
-                            syncSecrets = true,
+                            syncSecrets = secretsDecryptionBlockedUid != user.uid,
                             syncArchivedSms = smsList.isNotEmpty()
                         )
                     }
@@ -5790,7 +5859,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                     syncSettings = true,
                     syncTransactions = txList.isNotEmpty(),
                     syncDebts = debtList.isNotEmpty(),
-                    syncSecrets = true,
+                    syncSecrets = secretsDecryptionBlockedUid != user.uid,
                     syncArchivedSms = smsList.isNotEmpty()
                 )
             }
@@ -5949,7 +6018,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                         syncSettings = true,
                         syncTransactions = true,
                         syncDebts = true,
-                        syncSecrets = true,
+                        syncSecrets = secretsDecryptionBlockedUid != user.uid,
                         syncArchivedSms = true
                     )
                 }
@@ -6003,7 +6072,13 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         val isAr = settings.value.language == "ar"
 
         if (_isInitialCloudLaunchSyncPending.value || _isHomeRetrySyncing.value) {
-            if (silentIfAlreadySyncing) return
+            if (!silentIfAlreadySyncing) {
+                viewModelScope.launch {
+                    _toastEvent.emit(
+                        if (isAr) "المزامنة قيد التنفيذ بالفعل..." else "Sync is already in progress..."
+                    )
+                }
+            }
             return
         }
 
@@ -6427,6 +6502,17 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                         daoRef.insertArchivedSmsIfMissing(combinedSms)
                     }
                 }
+            }
+
+            if (pulled.secretsDecryptionFailed) {
+                secretsDecryptionBlockedUid = uid
+                val isAr = settings.value.language == "ar"
+                _toastEvent.emit(
+                    if (isAr) "تعذّر فك تشفير بيانات البطاقات والمفاتيح السحابية — لن يتم استبدالها للحفاظ على أمانها"
+                    else "Could not decrypt cloud card/key secrets — kept remote copy protected"
+                )
+            } else if (secretsDecryptionBlockedUid == uid) {
+                secretsDecryptionBlockedUid = null
             }
 
             val restoredAvatarPath = withContext(Dispatchers.IO) {

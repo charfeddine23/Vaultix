@@ -269,6 +269,7 @@ data class CloudPulledVault(
     val assets: CloudVaultAssets? = null,
     val smsSync: CloudVaultSmsSync? = null,
     val secrets: DecryptedCloudVaultSecrets? = null,
+    val secretsDecryptionFailed: Boolean = false,
     val transactions: List<CloudTransaction>,
     val debts: List<CloudDebt>,
     val archivedSms: List<com.example.data.ArchivedAlgPosteSmsEntity> = emptyList()
@@ -279,6 +280,7 @@ data class CloudPulledVault(
             assets != null ||
             smsSync != null ||
             secrets != null ||
+            secretsDecryptionFailed ||
             transactions.isNotEmpty() ||
             debts.isNotEmpty() ||
             archivedSms.isNotEmpty()

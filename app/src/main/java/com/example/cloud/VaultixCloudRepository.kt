@@ -123,6 +123,17 @@ class VaultixCloudRepository(
 
     private val knownValidDocPaths: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
+    fun clearCachedDocPaths(uid: String? = null) {
+        if (uid.isNullOrBlank()) {
+            knownValidDocPaths.clear()
+        } else {
+            val prefix = "$uid:"
+            synchronized(knownValidDocPaths) {
+                knownValidDocPaths.removeAll { it.startsWith(prefix) }
+            }
+        }
+    }
+
     private suspend fun upsertDocSafely(
         ref: DocumentReference,
         uid: String,
@@ -773,7 +784,10 @@ class VaultixCloudRepository(
                 } else null
 
                 val decryptedSecrets = decryptSecretsEnvelope(secretsDoc, uid)
-                if (secretsDoc != null && secretsDoc.envelopeJson.isNotBlank() && decryptedSecrets == null) {
+                val secretsDecryptionFailed = secretsDoc != null &&
+                    secretsDoc.envelopeJson.isNotBlank() &&
+                    decryptedSecrets == null
+                if (secretsDecryptionFailed && com.example.BuildConfig.DEBUG) {
                     Log.e("VaultixCloudRepo", "Failed to decrypt secrets envelope for uid=$uid")
                 }
 
@@ -811,6 +825,7 @@ class VaultixCloudRepository(
                         assets = assets,
                         smsSync = smsSync,
                         secrets = decryptedSecrets,
+                        secretsDecryptionFailed = secretsDecryptionFailed,
                         transactions = transactions,
                         debts = debts,
                         archivedSms = archivedSms

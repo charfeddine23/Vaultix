@@ -5,6 +5,13 @@ const {
 } = require("@firebase/rules-unit-testing");
 const { test, before, after, beforeEach } = require("node:test");
 const fs = require("node:fs");
+const firebaseCompat = require(require.resolve("firebase/compat/app", {
+  paths: [require.resolve("@firebase/rules-unit-testing")],
+}));
+require(require.resolve("firebase/compat/firestore", {
+  paths: [require.resolve("@firebase/rules-unit-testing")],
+}));
+const FieldValue = firebaseCompat.firestore.FieldValue;
 
 let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
@@ -212,13 +219,6 @@ test("Debts & vault_settings & encrypted_backups: strict schema and secret exclu
   );
 
   // Partial auto-installment update with FieldValue.delete() when paidDateMillis was never set
-  const firebase = require(require.resolve("firebase/compat/app", {
-    paths: [require.resolve("@firebase/rules-unit-testing")],
-  }));
-  require(require.resolve("firebase/compat/firestore", {
-    paths: [require.resolve("@firebase/rules-unit-testing")],
-  }));
-  const FieldValue = firebase.firestore.FieldValue;
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("debts").doc("debt_1").update({
       type: "OWED_BY_ME",

@@ -27,6 +27,16 @@ fun handleFirestoreError(
         ?: causes.firstOrNull { it !is CancellationException }
         ?: exception
 
+    if (!com.example.BuildConfig.DEBUG) {
+        val code = (rootError as? FirebaseFirestoreException)?.code?.name ?: rootError.javaClass.simpleName
+        val summary = JSONObject().apply {
+            put("operationType", operationType.value)
+            put("code", code)
+        }.toString()
+        Log.e("FirestoreError", "Firestore Error: $summary")
+        return summary
+    }
+
     val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
 
     val providerInfoList = currentUser?.providerData?.map { provider ->
