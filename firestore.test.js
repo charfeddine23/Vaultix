@@ -201,13 +201,59 @@ test("Debts & vault_settings & encrypted_backups: strict schema and secret exclu
       autoPayOnDueDate: true,
       paid: false,
       createdDateMillis: Date.now() - 10000,
-      recurringMonthlyInstallment: false,
-      monthlyInstallmentAmount: 0,
-      installmentDayOfMonth: 1,
+      recurringMonthlyInstallment: true,
+      monthlyInstallmentAmount: 6000,
+      installmentDayOfMonth: 18,
       remainingAmount: 12000,
       lastInstallmentCreditedMonth: "",
       createdAt: created,
       updatedAt: created,
+    })
+  );
+
+  // Partial auto-installment update with FieldValue.delete() when paidDateMillis was never set
+  const firebase = require(require.resolve("firebase/compat/app", {
+    paths: [require.resolve("@firebase/rules-unit-testing")],
+  }));
+  require(require.resolve("firebase/compat/firestore", {
+    paths: [require.resolve("@firebase/rules-unit-testing")],
+  }));
+  const FieldValue = firebase.firestore.FieldValue;
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("debts").doc("debt_1").update({
+      type: "OWED_BY_ME",
+      personName: "Karim",
+      amount: 12000,
+      note: "Loan",
+      dueDateMillis: Date.now() + 86400000,
+      autoPayOnDueDate: true,
+      paid: false,
+      paidDateMillis: FieldValue.delete(),
+      createdDateMillis: Date.now() - 10000,
+      recurringMonthlyInstallment: true,
+      monthlyInstallmentAmount: 6000,
+      installmentDayOfMonth: 18,
+      remainingAmount: 6000,
+      lastInstallmentCreditedMonth: "2026-12",
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+
+  // Mark paid then reopen with FieldValue.delete()
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("debts").doc("debt_1").update({
+      paid: true,
+      paidDateMillis: Date.now() - 1200,
+      remainingAmount: 0,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("debts").doc("debt_1").update({
+      paid: false,
+      paidDateMillis: FieldValue.delete(),
+      remainingAmount: 6000,
+      updatedAt: new Date(Date.now() - 500),
     })
   );
 

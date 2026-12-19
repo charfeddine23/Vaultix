@@ -1,17 +1,22 @@
 package com.example
 
 import com.example.cloud.CloudPendingSyncCache
+import com.example.cloud.CloudSyncUiState
 import com.example.data.ArchivedAlgPosteSmsEntity
 import com.example.data.DebtEntity
 import com.example.data.DebtType
 import com.example.data.TransactionEntity
 import com.example.data.TransactionType
 import com.example.data.UserSettings
+import com.example.viewmodel.StorageRealm
+import com.example.viewmodel.SyncState
 import com.example.viewmodel.computeCloudSyncedArchivedSmsFingerprint
 import com.example.viewmodel.computeCloudSyncedDebtsFingerprint
 import com.example.viewmodel.computeCloudSyncedSettingsFingerprint
 import com.example.viewmodel.computeCloudSyncedTransactionsFingerprint
+import com.example.viewmodel.resolveHomeSyncUiFlags
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -215,5 +220,107 @@ class SalaryAndCloudSyncUnitTest {
                 expectedField in dirty
             )
         }
+    }
+
+    @Test
+    fun homeSyncFlagsStaySyncedAfterSnapshotLoadedDespiteBackgroundPushErrorsOrRetries() {
+        val afterPushError = resolveHomeSyncUiFlags(
+            realm = StorageRealm.CLOUD_MEMORY,
+            initialPending = false,
+            restoring = false,
+            retrySyncing = false,
+            cloudState = CloudSyncUiState.Error("Permission denied"),
+            snapshotSynced = true
+        )
+        assertFalse(afterPushError.isSyncing)
+        assertTrue(afterPushError.isSynced)
+        assertEquals(SyncState.SYNCED, afterPushError.syncState)
+
+        val duringBackgroundPush = resolveHomeSyncUiFlags(
+            realm = StorageRealm.CLOUD_MEMORY,
+            initialPending = false,
+            restoring = false,
+            retrySyncing = false,
+            cloudState = CloudSyncUiState.Syncing,
+            snapshotSynced = true
+        )
+        assertFalse(duringBackgroundPush.isSyncing)
+        assertTrue(duringBackgroundPush.isSynced)
+        assertEquals(SyncState.SYNCED, duringBackgroundPush.syncState)
+
+        val duringManualRetryAfterLoad = resolveHomeSyncUiFlags(
+            realm = StorageRealm.CLOUD_MEMORY,
+            initialPending = false,
+            restoring = false,
+            retrySyncing = true,
+            cloudState = CloudSyncUiState.Syncing,
+            snapshotSynced = true
+        )
+        assertFalse(duringManualRetryAfterLoad.isSyncing)
+        assertTrue(duringManualRetryAfterLoad.isSynced)
+        assertEquals(SyncState.SYNCED, duringManualRetryAfterLoad.syncState)
+    }
+
+    @Test
+    fun homeSyncFlagsShowSkeletonBeforeInitialSnapshotAndForSignedOutRealm() {
+        val coldLaunchSyncing = resolveHomeSyncUiFlags(
+            realm = StorageRealm.CLOUD_MEMORY,
+            initialPending = true,
+            restoring = false,
+            retrySyncing = false,
+            cloudState = CloudSyncUiState.Syncing,
+            snapshotSynced = false
+        )
+        assertTrue(coldLaunchSyncing.isSyncing)
+        assertFalse(coldLaunchSyncing.isSynced)
+        assertEquals(SyncState.SYNCING, coldLaunchSyncing.syncState)
+
+        val coldLaunchFailed = resolveHomeSyncUiFlags(
+            realm = StorageRealm.CLOUD_MEMORY,
+            initialPending = false,
+            restoring = false,
+            retrySyncing = false,
+            cloudState = CloudSyncUiState.Error("Offline"),
+            snapshotSynced = false
+        )
+        assertFalse(coldLaunchFailed.isSyncing)
+        assertFalse(coldLaunchFailed.isSynced)
+        assertEquals(SyncState.NO_SYNC_OFFLINE, coldLaunchFailed.syncState)
+
+        val explicitRestore = resolveHomeSyncUiFlags(
+            realm = StorageRealm.CLOUD_MEMORY,
+            initialPending = false,
+            restoring = true,
+            retrySyncing = false,
+            cloudState = CloudSyncUiState.Syncing,
+            snapshotSynced = true
+        )
+        assertTrue(explicitRestore.isSyncing)
+        assertFalse(explicitRestore.isSynced)
+        assertEquals(SyncState.SYNCING, explicitRestore.syncState)
+
+        val guestRealm = resolveHomeSyncUiFlags(
+            realm = StorageRealm.GUEST,
+            initialPending = true,
+            restoring = false,
+            retrySyncing = false,
+            cloudState = CloudSyncUiState.Error("Unused"),
+            snapshotSynced = false
+        )
+        assertFalse(guestRealm.isSyncing)
+        assertTrue(guestRealm.isSynced)
+        assertEquals(SyncState.SYNCED, guestRealm.syncState)
+
+        val signedOutRealm = resolveHomeSyncUiFlags(
+            realm = StorageRealm.SIGNED_OUT,
+            initialPending = false,
+            restoring = false,
+            retrySyncing = false,
+            cloudState = CloudSyncUiState.Idle,
+            snapshotSynced = false
+        )
+        assertFalse(signedOutRealm.isSyncing)
+        assertFalse(signedOutRealm.isSynced)
+        assertEquals(SyncState.NO_SYNC_OFFLINE, signedOutRealm.syncState)
     }
 }

@@ -2265,6 +2265,7 @@ internal fun HomeOfflineSyncBanner(
     val subtitleText = when {
         isSyncing -> if (isArabic) "يتم التحقق من آخر رصيد ومعاملات" else "Fetching latest balance & activity"
         syncState == SyncState.NO_SYNC_OFFLINE -> if (isArabic) "تحقق من الاتصال ثم أعد المحاولة" else "Reconnect to load vault data"
+        isOffline -> if (isArabic) "التغييرات محفوظة حتى يعود الاتصال" else "Changes saved until reconnected"
         else -> if (isArabic) "آخر تحديث محلي فقط" else "Waiting for connection"
     }
     val accent = if (isSyncing) palette.linkViolet else Color(0xFFD97706)

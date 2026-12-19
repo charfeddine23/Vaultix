@@ -202,6 +202,53 @@ enum class SyncState {
     NO_SYNC_OFFLINE
 }
 
+internal data class HomeSyncUiFlags(
+    val isSyncing: Boolean,
+    val isSynced: Boolean,
+    val syncState: SyncState
+)
+
+internal fun resolveHomeSyncUiFlags(
+    realm: StorageRealm,
+    initialPending: Boolean,
+    restoring: Boolean,
+    retrySyncing: Boolean,
+    cloudState: CloudSyncUiState,
+    snapshotSynced: Boolean
+): HomeSyncUiFlags {
+    if (realm == StorageRealm.GUEST) {
+        return HomeSyncUiFlags(
+            isSyncing = false,
+            isSynced = true,
+            syncState = SyncState.SYNCED
+        )
+    }
+    if (realm == StorageRealm.SIGNED_OUT) {
+        return HomeSyncUiFlags(
+            isSyncing = false,
+            isSynced = false,
+            syncState = SyncState.NO_SYNC_OFFLINE
+        )
+    }
+    val initialPullSyncing = initialPending ||
+        restoring ||
+        retrySyncing ||
+        (cloudState is CloudSyncUiState.Syncing && !snapshotSynced)
+    // Once a Cloud snapshot for this session is loaded in RAM, background push errors/retries
+    // must never wipe the loaded Home screen back to a loading/offline skeleton.
+    val synced = snapshotSynced && !restoring
+    val syncState = when {
+        synced -> SyncState.SYNCED
+        initialPullSyncing -> SyncState.SYNCING
+        else -> SyncState.NO_SYNC_OFFLINE
+    }
+    return HomeSyncUiFlags(
+        isSyncing = initialPullSyncing && !synced,
+        isSynced = synced,
+        syncState = syncState
+    )
+}
+
 data class SavedAuthAccount(
     val displayName: String,
     val email: String = "",
@@ -1035,10 +1082,27 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         return runCatching {
             val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                 ?: return@runCatching true
-            val active = cm.activeNetwork ?: return@runCatching false
-            val caps = cm.getNetworkCapabilities(active) ?: return@runCatching false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            val active = cm.activeNetwork
+            val activeCaps = active?.let { cm.getNetworkCapabilities(it) }
+            if (activeCaps != null &&
+                activeCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                activeCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            ) {
+                return@runCatching true
+            }
+            @Suppress("DEPRECATION")
+            val hasOtherValidated = cm.allNetworks.any { network ->
+                val caps = cm.getNetworkCapabilities(network) ?: return@any false
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+            if (hasOtherValidated) {
+                true
+            } else {
+                // During brief handoffs, activeNetwork may have INTERNET before VALIDATED flips on.
+                activeCaps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                    !activeCaps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+            }
         }.getOrElse {
             runCatching {
                 val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -1056,7 +1120,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
     private var connectivityManagerRef: ConnectivityManager? = null
     private var networkCallbackRef: ConnectivityManager.NetworkCallback? = null
 
-    val isSyncing: StateFlow<Boolean> = combine(
+    private val homeSyncUiFlags: StateFlow<HomeSyncUiFlags> = combine(
         _storageRealm,
         _isInitialCloudLaunchSyncPending,
         _isRestoringCloudSession,
@@ -1064,56 +1128,50 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         _cloudSyncState,
         _hasCloudSessionSnapshotSynced
     ) { values ->
-        val realm = values[0] as StorageRealm
-        val initialPending = values[1] as Boolean
-        val restoring = values[2] as Boolean
-        val retrySyncing = values[3] as Boolean
-        val cloudState = values[4] as CloudSyncUiState
-        val snapshotSynced = values[5] as Boolean
-        realm == StorageRealm.CLOUD_MEMORY && (
-            initialPending ||
-                restoring ||
-                retrySyncing ||
-                (cloudState is CloudSyncUiState.Syncing && !snapshotSynced)
-            )
+        resolveHomeSyncUiFlags(
+            realm = values[0] as StorageRealm,
+            initialPending = values[1] as Boolean,
+            restoring = values[2] as Boolean,
+            retrySyncing = values[3] as Boolean,
+            cloudState = values[4] as CloudSyncUiState,
+            snapshotSynced = values[5] as Boolean
+        )
     }.stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
-        _storageRealm.value == StorageRealm.CLOUD_MEMORY
+        resolveHomeSyncUiFlags(
+            realm = _storageRealm.value,
+            initialPending = _storageRealm.value == StorageRealm.CLOUD_MEMORY,
+            restoring = false,
+            retrySyncing = false,
+            cloudState = _cloudSyncState.value,
+            snapshotSynced = false
+        )
     )
 
-    val isSynced: StateFlow<Boolean> = combine(
-        _storageRealm,
-        _hasCloudSessionSnapshotSynced,
-        _cloudSyncState
-    ) { realm, snapshotSynced, cloudState ->
-        when (realm) {
-            StorageRealm.GUEST -> true
-            StorageRealm.CLOUD_MEMORY -> snapshotSynced && cloudState !is CloudSyncUiState.Error
-            StorageRealm.SIGNED_OUT -> false
-        }
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        _storageRealm.value == StorageRealm.GUEST
-    )
+    val isSyncing: StateFlow<Boolean> = homeSyncUiFlags
+        .map { it.isSyncing }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            _storageRealm.value == StorageRealm.CLOUD_MEMORY
+        )
 
-    val syncState: StateFlow<SyncState> = combine(
-        _storageRealm,
-        isSyncing,
-        isSynced
-    ) { realm, syncing, synced ->
-        when {
-            realm == StorageRealm.GUEST -> SyncState.SYNCED
-            syncing -> SyncState.SYNCING
-            synced -> SyncState.SYNCED
-            else -> SyncState.NO_SYNC_OFFLINE
-        }
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        if (_storageRealm.value == StorageRealm.CLOUD_MEMORY) SyncState.SYNCING else SyncState.SYNCED
-    )
+    val isSynced: StateFlow<Boolean> = homeSyncUiFlags
+        .map { it.isSynced }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            _storageRealm.value == StorageRealm.GUEST
+        )
+
+    val syncState: StateFlow<SyncState> = homeSyncUiFlags
+        .map { it.syncState }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            if (_storageRealm.value == StorageRealm.CLOUD_MEMORY) SyncState.SYNCING else SyncState.SYNCED
+        )
 
     private val _lastCloudSyncMillis = MutableStateFlow(
         SessionMetaStore.getLastCloudSyncMillis(application)
@@ -1331,6 +1389,13 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                         }
                         if (completed == null) {
                             needsInitialCloudPullBeforePushForUid = user.uid
+                            if (!_hasCloudSessionSnapshotSynced.value) {
+                                val isAr = settings.value.language == "ar"
+                                _cloudSyncState.value = CloudSyncUiState.Error(
+                                    if (isAr) "انتهت مهلة الاتصال بالسحابة" else "Cloud connection timed out"
+                                )
+                            }
+                            startCloudProfileListener(user.uid)
                         }
                     } finally {
                         val currentCfg = settings.value
@@ -1385,7 +1450,9 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                             }
                             if (nowOnline && _storageRealm.value == StorageRealm.CLOUD_MEMORY) {
                                 if (!_hasCloudSessionSnapshotSynced.value || needsInitialCloudPullBeforePushForUid != null) {
-                                    retryHomeCloudSync(silentIfAlreadySyncing = true)
+                                    if (!wasOnline || (_cloudSyncState.value !is CloudSyncUiState.Error && _cloudSyncState.value !is CloudSyncUiState.Syncing)) {
+                                        retryHomeCloudSync(silentIfAlreadySyncing = true)
+                                    }
                                 } else if (!wasOnline || _cloudSyncState.value is CloudSyncUiState.Error || hasPendingUnsyncedCloudWork(uid)) {
                                     triggerRealtimeCloudSync()
                                 }
@@ -1410,8 +1477,10 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                             }
                             if (nowOnline && _storageRealm.value == StorageRealm.CLOUD_MEMORY) {
                                 if (!_hasCloudSessionSnapshotSynced.value || needsInitialCloudPullBeforePushForUid != null) {
-                                    retryHomeCloudSync(silentIfAlreadySyncing = true)
-                                } else if (!wasOnline || _cloudSyncState.value is CloudSyncUiState.Error || hasPendingUnsyncedCloudWork(uid)) {
+                                    if (!wasOnline) {
+                                        retryHomeCloudSync(silentIfAlreadySyncing = true)
+                                    }
+                                } else if (!wasOnline || (_cloudSyncState.value is CloudSyncUiState.Error && hasPendingUnsyncedCloudWork(uid))) {
                                     triggerRealtimeCloudSync()
                                 }
                             }
@@ -4480,6 +4549,15 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 forceOnce = false
 
                 if (!settingsChanged && !avatarChanged && !txChanged && !debtChanged && !archivedChanged) {
+                    if (_cloudSyncState.value !is CloudSyncUiState.Success) {
+                        val syncedAt = System.currentTimeMillis()
+                        recordLastCloudSyncMillis(syncedAt)
+                        _cloudSyncState.value = CloudSyncUiState.Success(
+                            syncedAtMillis = syncedAt,
+                            transactionCount = txList.size,
+                            debtCount = debtList.size
+                        )
+                    }
                     allSyncedCleanly = true
                     break
                 }
