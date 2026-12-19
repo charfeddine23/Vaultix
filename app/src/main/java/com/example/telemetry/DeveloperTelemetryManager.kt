@@ -63,17 +63,11 @@ object DeveloperTelemetryManager {
         throwable: Throwable?,
         source: ErrorReportSource = ErrorReportSource.HANDLED,
         screen: String = currentScreen
-    ) {
-        if (throwable is CancellationException) return
-        if (throwable is FirebaseFirestoreException &&
-            throwable.code == FirebaseFirestoreException.Code.PERMISSION_DENIED &&
-            screen == "app_config"
-        ) {
-            return
-        }
+    ): Boolean {
+        if (throwable is CancellationException) return false
         val now = System.currentTimeMillis()
-        if (handledSentCount.get() >= MAX_HANDLED_PER_PROCESS) return
-        if (now - lastAnyHandledAtMs < GLOBAL_HANDLED_MIN_INTERVAL_MS) return
+        if (handledSentCount.get() >= MAX_HANDLED_PER_PROCESS) return false
+        if (now - lastAnyHandledAtMs < GLOBAL_HANDLED_MIN_INTERVAL_MS) return false
 
         val report = buildSanitizedReport(
             errorType = errorType,
@@ -82,15 +76,16 @@ object DeveloperTelemetryManager {
             screen = screen
         )
         val lastForFp = lastHandledByFingerprint[report.fingerprint] ?: 0L
-        if (now - lastForFp < FINGERPRINT_COOLDOWN_MS) return
+        if (now - lastForFp < FINGERPRINT_COOLDOWN_MS) return false
 
         lastAnyHandledAtMs = now
         lastHandledByFingerprint[report.fingerprint] = now
         handledSentCount.incrementAndGet()
 
-        runCatching {
+        return runCatching {
             persistReportLocally(context.applicationContext, report)
-        }
+            true
+        }.getOrDefault(false)
     }
 
     suspend fun flushQueuedReportsIfSignedIn(

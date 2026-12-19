@@ -744,6 +744,7 @@ private fun AuthenticatedVaultContent(
     )
     val allSettingsRoutes = settingsCategoryRoutes + setOf(
         "theme_engine",
+        "liquid_glass_demo",
         "access_permissions",
         "settings_backups_restore"
     )
@@ -1146,12 +1147,7 @@ private fun AuthenticatedVaultContent(
                         SidebarDrawer(
                             selectedRoute = currentRoute,
                             onNavigate = { route ->
-                                if (route in settingsCategoryRoutes &&
-                                    currentRoute !in settingsCategoryRoutes &&
-                                    currentRoute != "theme_engine" &&
-                                    currentRoute != "access_permissions" &&
-                                    currentRoute != "liquid_glass_demo"
-                                ) {
+                                if (route in settingsCategoryRoutes && currentRoute !in allSettingsRoutes) {
                                     routeBeforeSettings = currentRoute
                                 }
                                 currentRoute = route
@@ -1576,7 +1572,7 @@ private fun AuthenticatedVaultContent(
                                     ) {
                                     LiquidGlassBackdropRecorder(
                                         backdropState = dockBackdropState,
-                                        enabled = !userSettings.powerSavingModeEnabled && !isInOpaqueSettingsRoute && currentRoute != "liquid_glass_demo",
+                                        enabled = !userSettings.powerSavingModeEnabled && !isInOpaqueSettingsRoute,
                                         modifier = Modifier.fillMaxSize()
                                     ) {
                                         GlassBackground(modifier = Modifier.fillMaxSize()) {
@@ -2497,7 +2493,7 @@ private fun AuthenticatedVaultContent(
                             }
                         }
                     }
-            if (currentRoute != "liquid_glass_demo" && !isInOpaqueSettingsRoute) {
+            if (!isInOpaqueSettingsRoute) {
                 val hasFloatingBottomBar = !showNavRail && (isOnHubTabs || isInsideCard)
                 val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val effectiveNonHubTop = maxOf(innerPadding.calculateTopPadding(), rememberedNonHubTopPadding)

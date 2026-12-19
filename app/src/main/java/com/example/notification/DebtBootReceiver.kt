@@ -21,11 +21,11 @@ class DebtBootReceiver : BroadcastReceiver() {
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == "android.intent.action.QUICKBOOT_POWERON"
         ) {
-            Log.d(TAG, "Boot or package update detected ($action). Rescheduling debt reminders & cleaning updates.")
+            if (com.example.BuildConfig.DEBUG) Log.d(TAG, "Boot or package update detected ($action). Rescheduling debt reminders & cleaning updates.")
             try {
                 DebtReminderScheduler.createNotificationChannel(context)
             } catch (t: Throwable) {
-                Log.e(TAG, "Failed creating notification channel", t)
+                if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Failed creating notification channel", t)
             }
 
             val pendingResult = goAsync()
@@ -52,7 +52,7 @@ class DebtBootReceiver : BroadcastReceiver() {
                         }
                     }
                 } catch (t: Throwable) {
-                    Log.e(TAG, "Error handling boot/package-replace broadcast", t)
+                    if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Error handling boot/package-replace broadcast", t)
                 } finally {
                     try {
                         pendingResult.finish()

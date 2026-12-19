@@ -67,7 +67,9 @@ data class QueuedErrorReport(
 data class DeveloperConsoleStats(
     val totalUsers: Long = 0L,
     val activeUsers7d: Long = 0L,
-    val newUsers7d: Long = 0L
+    val newUsers7d: Long = 0L,
+    val openErrorsCount: Long = 0L,
+    val resolvedErrorsCount: Long = 0L
 )
 
 data class DeveloperConsoleUiState(
@@ -78,5 +80,6 @@ data class DeveloperConsoleUiState(
     val isUpdatingEmail: Boolean = false,
     val stats: DeveloperConsoleStats = DeveloperConsoleStats(),
     val reports: List<AppErrorReport> = emptyList(),
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val emailTransferSuccessToken: Int = 0
 )

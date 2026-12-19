@@ -117,6 +117,13 @@ fun DeveloperConsoleScreen(
         }
     }
 
+    LaunchedEffect(uiState.emailTransferSuccessToken) {
+        if (uiState.emailTransferSuccessToken > 0) {
+            newEmailInput = ""
+            confirmEmailInput = ""
+        }
+    }
+
     if (!uiState.isDeveloper) {
         Box(
             modifier = modifier
@@ -137,8 +144,10 @@ fun DeveloperConsoleScreen(
         return
     }
 
-    val openCount = remember(uiState.reports) { uiState.reports.count { !it.isResolved } }
-    val resolvedCount = remember(uiState.reports) { uiState.reports.count { it.isResolved } }
+    val loadedOpenCount = remember(uiState.reports) { uiState.reports.count { !it.isResolved } }
+    val loadedResolvedCount = remember(uiState.reports) { uiState.reports.count { it.isResolved } }
+    val openCount = maxOf(uiState.stats.openErrorsCount, loadedOpenCount.toLong())
+    val resolvedCount = maxOf(uiState.stats.resolvedErrorsCount, loadedResolvedCount.toLong())
     val filteredReports = remember(uiState.reports, statusFilter) {
         when (statusFilter) {
             ErrorStatusFilter.OPEN -> uiState.reports.filter { !it.isResolved }
@@ -704,8 +713,6 @@ fun DeveloperConsoleScreen(
                                         .clickable {
                                             showTransferConfirm = false
                                             onUpdateDeveloperEmail(newEmailInput, confirmEmailInput)
-                                            newEmailInput = ""
-                                            confirmEmailInput = ""
                                         }
                                         .testTag("dev_confirm_transfer_btn"),
                                     contentAlignment = Alignment.Center

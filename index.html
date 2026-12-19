@@ -245,6 +245,29 @@
       .sidebar.open,
       [dir="rtl"] .sidebar.open { transform: translateX(0); }
     }
+    .drawer-settings-hdr {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 4px 12px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--border-subtle);
+      position: sticky;
+      top: 0;
+      background: color-mix(in srgb, var(--glass-surface) 92%, transparent);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      z-index: 4;
+    }
+    .drawer-settings-body {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 24px;
+    }
+    .drawer-settings-body .glass-card { padding: 14px; }
+    .drawer-settings-body .grid-2,
+    .drawer-settings-body .grid-3 { grid-template-columns: 1fr; }
 
     .drawer-profile-card {
       padding: 13px 14px;
@@ -1076,6 +1099,26 @@
     }
     .dock-ic { display: inline-flex; align-items: center; justify-content: center; }
     .dock-lb { line-height: 1; white-space: nowrap; }
+    .bottom-dock-wrap { gap: 10px; align-items: center; }
+    .dock-fab {
+      pointer-events: auto;
+      width: 52px;
+      height: 52px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent-gradient);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 14px 32px color-mix(in srgb, var(--secondary) 46%, transparent);
+      flex-shrink: 0;
+      transition: transform 0.2s var(--ease-spring), box-shadow 0.2s ease;
+    }
+    .dock-fab:hover { transform: translateY(-2px) scale(1.04); }
+    .dock-fab:active { transform: scale(0.95); }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .spin { animation: spin 0.9s linear infinite; }
 
     /* Modals & Auth/Lock Gates */
     .modal-backdrop {
@@ -1297,6 +1340,7 @@
 
     <div class="bottom-dock-wrap">
       <nav id="bottomDock" class="bottom-dock" aria-label="Primary Navigation"></nav>
+      <button id="dockContextFab" class="dock-fab hidden" type="button" aria-label="Action"></button>
     </div>
   </div>
 
@@ -1322,7 +1366,14 @@
       getDoc,
       getDocs,
       setDoc,
+      updateDoc,
       deleteDoc,
+      query,
+      where,
+      orderBy,
+      limit,
+      getCountFromServer,
+      writeBatch,
       onSnapshot,
       serverTimestamp,
       Timestamp
@@ -1352,8 +1403,15 @@
       "assets_vault", "gold_asset_editor", "binance_wallet", "visa_coming_soon",
       "keys", "ccps", "square", "baridimob_sync", "settings_account",
       "settings_authorisation", "settings_appearance", "theme_engine",
-      "liquid_glass_demo", "settings_security", "settings_language", "settings_developer"
+      "liquid_glass_demo", "settings_security", "settings_language", "settings_developer",
+      "settings_developer_console"
     ]);
+    const DRAWER_SETTINGS_ROUTES = new Set([
+      "settings_account", "settings_authorisation", "settings_appearance",
+      "settings_security", "settings_language", "settings_developer",
+      "settings_developer_console", "theme_engine", "liquid_glass_demo"
+    ]);
+    const WEB_APP_VERSION = "web-2.0";
     const VALID_TX_SORTS = new Set(["DATE_DESC", "DATE_ASC", "AMT_DESC", "AMT_ASC"]);
     const VALID_DEBT_SORTS = new Set(["DUE_ASC", "AMT_DESC", "CREATED_DESC"]);
 
@@ -2361,7 +2419,25 @@
       smsTestInput: "",
       pendingCloudSecretsEnvelope: null,
       pendingImportText: null,
-      confirmAction: null
+      confirmAction: null,
+      // Drawer settings + SMS log + Developer Console state
+      drawerSettingsRoute: null,
+      processedSmsKeys: [],
+      smsShowAllBalanceHistory: false,
+      smsPeekRawIds: {},
+      isDeveloper: false,
+      devEmail: "",
+      devCheckingAccess: false,
+      devLoadingConsole: false,
+      devUpdatingEmail: false,
+      devStats: { totalUsers: 0, activeUsers7d: 0, newUsers7d: 0, openErrorsCount: 0, resolvedErrorsCount: 0 },
+      devReports: [],
+      devTab: "ERRORS",
+      devStatusFilter: "OPEN",
+      devErrorMessage: "",
+      devExpandedReportIds: {},
+      devNewEmailInput: "",
+      devConfirmEmailInput: ""
     };
 
     function activeDisplayRealmId() {
@@ -2583,6 +2659,7 @@
       S.squarePinnedIds = safeJsonParse(S.assets.squarePinnedIdsJson, ["GOLD_24K", "GOLD_18K", "EUR", "USD"]);
       S.squareEnabledSourceIds = safeJsonParse(S.assets.squareEnabledSourceIdsJson, SQUARE_SOURCES.map((s) => s.id));
       S.pendingSms = safeJsonParse(S.smsSync.pendingSmsSuggestionsJson, []);
+      S.processedSmsKeys = safeJsonParse(S.smsSync.processedSmsKeysJson, []);
       S.smsBalanceHistory = safeJsonParse(S.smsSync.smsBalanceHistoryJson, []);
       S.detectedTaxes = safeJsonParse(S.smsSync.detectedSmsTaxesJson, []);
       S.failedSms = safeJsonParse(S.smsSync.detectedFailedSmsTransactionsJson, []);
@@ -2834,6 +2911,23 @@
         return { holding: h, spec, unitUsd, chg24h: Number(priceObj?.change24hPercent || 0), valUsd, valDzd: valUsd * usdPara };
       });
       return { items, totalUsd, totalDzdParallel: totalUsd * usdPara, usdPara };
+    }
+
+    function computeSalaryCycleBoundsMillis(referenceMillis = Date.now(), paydayOfMonth = 1) {
+      const safePayday = clamp(Math.round(Number(paydayOfMonth || 1)), 1, 31);
+      const maxDayIn = (y, m) => new Date(y, m + 1, 0).getDate();
+      const startOfCycle = (y, m) => new Date(y, m, clamp(safePayday, 1, maxDayIn(y, m)), 0, 0, 0, 0).getTime();
+      const now = new Date(referenceMillis);
+      const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+      const thisPayday = clamp(safePayday, 1, maxDayIn(y, m));
+      let sY = y, sM = m, eY = y, eM = m + 1;
+      if (d < thisPayday) {
+        sM = m - 1;
+        eM = m;
+      }
+      if (sM < 0) { sM = 11; sY -= 1; }
+      if (eM > 11) { eM = 0; eY += 1; }
+      return [startOfCycle(sY, sM), startOfCycle(eY, eM)];
     }
 
     function computeFinancialSummary() {
@@ -3390,9 +3484,267 @@
       S.__activeDisplayRealmLoaded = null;
       S.smsTestInput = "";
       S.drawerOpen = false;
+      S.drawerSettingsRoute = null;
+      S.isDeveloper = false;
+      S.devEmail = "";
+      S.devCheckingAccess = false;
+      S.devLoadingConsole = false;
+      S.devUpdatingEmail = false;
+      S.devStats = { totalUsers: 0, activeUsers7d: 0, newUsers7d: 0, openErrorsCount: 0, resolvedErrorsCount: 0 };
+      S.devReports = [];
+      S.devErrorMessage = "";
+      S.devExpandedReportIds = {};
+      S.devNewEmailInput = "";
+      S.devConfirmEmailInput = "";
       S.syncStatus = "Local";
       S.lastSyncMillis = 0;
       rebuildParsedCaches();
+    }
+
+    // ------------------------------------------------------------------
+    // 8B. WEB DEVELOPER TELEMETRY & CONSOLE (ZERO-PII, SERVER-VERIFIED)
+    // ------------------------------------------------------------------
+    const DEV_TELEMETRY_KEYS = {
+      PRESENCE: "vaultix_web_dev_presence_v1",
+      QUEUE: "vaultix_web_error_queue_v1"
+    };
+    const DEV_MAX_QUEUED = 5;
+    const DEV_PRESENCE_THROTTLE_MS = 6 * 60 * 60 * 1000;
+    const DEV_HANDLED_MIN_MS = 15000;
+    let __devLastHandledAt = 0;
+    let __devHandledCount = 0;
+    let __devErrorHandlersInstalled = false;
+
+    function devNormalizeEmail(raw) {
+      return String(raw || "").trim().toLowerCase();
+    }
+    function devIsValidEmail(raw) {
+      const e = devNormalizeEmail(raw);
+      return e.length >= 5 && e.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+    }
+    function devSanitizeText(raw, maxLen = 500) {
+      return String(raw || "")
+        .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]")
+        .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
+        .replace(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, "[card]")
+        .replace(/\b(?:\+213|0)(?:5|6|7)\d{8}\b/g, "[phone]")
+        .replace(/\b\d{10,20}\b/g, "[num]")
+        .slice(0, maxLen);
+    }
+    function devSanitizeScreen(raw) {
+      return String(raw || "web").replace(/[^a-zA-Z0-9_\-]/g, "_").slice(0, 64) || "web";
+    }
+    function devFingerprint(type, screen, msg) {
+      const str = `${type}|${screen}|${String(msg || "").slice(0, 120)}`;
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(16).padStart(8, "0");
+    }
+    function queueWebErrorReport(errorType, message, stack, source = "HANDLED", screen = null) {
+      try {
+        const now = Date.now();
+        if (source !== "CRASH") {
+          if (__devHandledCount >= 10 || now - __devLastHandledAt < DEV_HANDLED_MIN_MS) return false;
+          __devLastHandledAt = now;
+          __devHandledCount++;
+        }
+        const cleanScreen = devSanitizeScreen(screen || S.drawerSettingsRoute || S.route || "web");
+        const cleanType = devSanitizeText(errorType || "Error", 100).replace(/[^a-zA-Z0-9_.\-]/g, "_") || "Error";
+        const cleanMsg = devSanitizeText(message || cleanType, 500);
+        const cleanStack = devSanitizeText(stack || "", 3500);
+        const report = {
+          id: `web_${now}_${Math.random().toString(36).slice(2, 10)}`,
+          errorType: cleanType,
+          message: cleanMsg,
+          stackTrace: cleanStack,
+          source: ["CRASH", "HANDLED", "CLOUD_SYNC"].includes(source) ? source : "HANDLED",
+          screen: cleanScreen,
+          appVersion: WEB_APP_VERSION,
+          androidVersion: "Web",
+          deviceModel: devSanitizeText((navigator.platform || "Browser"), 80) || "Browser",
+          fingerprint: devFingerprint(cleanType, cleanScreen, cleanMsg)
+        };
+        const list = safeJsonParse(localStorage.getItem(DEV_TELEMETRY_KEYS.QUEUE), []);
+        const next = Array.isArray(list) ? list : [];
+        next.push(report);
+        while (next.length > DEV_MAX_QUEUED) next.shift();
+        localStorage.setItem(DEV_TELEMETRY_KEYS.QUEUE, JSON.stringify(next));
+        if (S.user && S.fbDb && !S.isGuest) {
+          setTimeout(() => flushWebErrorReports(), 2500);
+        }
+        return true;
+      } catch { return false; }
+    }
+    async function flushWebErrorReports() {
+      if (!S.user || !S.fbDb || S.isGuest) return;
+      try {
+        const list = safeJsonParse(localStorage.getItem(DEV_TELEMETRY_KEYS.QUEUE), []);
+        if (!Array.isArray(list) || !list.length) return;
+        const remaining = [];
+        let stoppedForOffline = false;
+        for (const r of list) {
+          if (stoppedForOffline) { remaining.push(r); continue; }
+          try {
+            const safeId = String(r.id || `web_${Date.now()}`).replace(/[^a-zA-Z0-9_\-]/g, "_").slice(0, 120);
+            await setDoc(doc(S.fbDb, "app_error_reports", safeId), {
+              userId: S.user.uid,
+              errorType: devSanitizeText(r.errorType, 100),
+              message: devSanitizeText(r.message, 500),
+              stackTrace: devSanitizeText(r.stackTrace, 3500),
+              source: ["CRASH", "HANDLED", "CLOUD_SYNC"].includes(r.source) ? r.source : "HANDLED",
+              screen: devSanitizeScreen(r.screen),
+              appVersion: devSanitizeText(r.appVersion || WEB_APP_VERSION, 32),
+              androidVersion: "Web",
+              deviceModel: devSanitizeText(r.deviceModel || "Browser", 80),
+              fingerprint: String(r.fingerprint || "00000000").replace(/[^a-fA-F0-9]/g, "").slice(0, 64) || "00000000",
+              status: "OPEN",
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            });
+          } catch (err) {
+            const code = String(err?.code || "");
+            if (code === "unavailable" || code === "deadline-exceeded" || code === "resource-exhausted") {
+              remaining.push(r);
+              stoppedForOffline = true;
+            }
+          }
+        }
+        localStorage.setItem(DEV_TELEMETRY_KEYS.QUEUE, JSON.stringify(remaining));
+      } catch {}
+    }
+    async function registerWebUserPresence(user) {
+      if (!user || !S.fbDb || !user.uid) return;
+      try {
+        const raw = localStorage.getItem(DEV_TELEMETRY_KEYS.PRESENCE);
+        const prev = raw ? JSON.parse(raw) : null;
+        const now = Date.now();
+        if (prev && prev.uid === user.uid && prev.ver === WEB_APP_VERSION && (now - Number(prev.at || 0)) < DEV_PRESENCE_THROTTLE_MS) {
+          return;
+        }
+        const ref = doc(S.fbDb, "app_users", user.uid);
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+          await updateDoc(ref, { appVersion: WEB_APP_VERSION, lastSeenAt: serverTimestamp() });
+        } else {
+          await setDoc(ref, { userId: user.uid, appVersion: WEB_APP_VERSION, createdAt: serverTimestamp(), lastSeenAt: serverTimestamp() });
+        }
+        localStorage.setItem(DEV_TELEMETRY_KEYS.PRESENCE, JSON.stringify({ uid: user.uid, ver: WEB_APP_VERSION, at: now }));
+      } catch {}
+    }
+    async function checkDeveloperAccess(user) {
+      if (!user || !S.fbDb || !user.emailVerified || !user.email) {
+        return null;
+      }
+      const userEmail = devNormalizeEmail(user.email);
+      try {
+        const ref = doc(S.fbDb, "app_config", "developer");
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+          const cfg = devNormalizeEmail(snap.data()?.developerEmail);
+          return (cfg && cfg === userEmail) ? cfg : null;
+        }
+        await setDoc(ref, { developerEmail: userEmail, updatedByUid: user.uid, updatedAt: serverTimestamp() });
+        return userEmail;
+      } catch {
+        // PERMISSION_DENIED is expected for non-developer accounts
+        return null;
+      }
+    }
+    async function runWebTelemetryBootstrap(user) {
+      if (!user || !S.fbDb) return;
+      const expectedUid = user.uid;
+      S.devCheckingAccess = true;
+      await registerWebUserPresence(user);
+      await flushWebErrorReports();
+      const verifiedEmail = await checkDeveloperAccess(user);
+      if (!S.user || S.user.uid !== expectedUid) return;
+      S.devCheckingAccess = false;
+      if (verifiedEmail) {
+        S.isDeveloper = true;
+        S.devEmail = verifiedEmail;
+        S.devErrorMessage = "";
+      } else {
+        S.isDeveloper = false;
+        S.devEmail = "";
+        if (S.drawerSettingsRoute === "settings_developer_console") S.drawerSettingsRoute = null;
+      }
+      renderSidebar();
+    }
+    async function refreshDeveloperConsole() {
+      if (!S.user || !S.fbDb || !S.isDeveloper) return;
+      S.devLoadingConsole = true;
+      S.devErrorMessage = "";
+      renderSidebar();
+      try {
+        const verifiedEmail = await checkDeveloperAccess(S.user);
+        if (!verifiedEmail) {
+          S.isDeveloper = false;
+          S.devEmail = "";
+          S.devLoadingConsole = false;
+          S.drawerSettingsRoute = null;
+          renderSidebar();
+          return;
+        }
+        const sevenDaysAgo = Timestamp.fromDate(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
+        const usersCol = collection(S.fbDb, "app_users");
+        const reportsCol = collection(S.fbDb, "app_error_reports");
+        const [totalSnap, activeSnap, newSnap, openCntSnap, resolvedCntSnap, repSnap] = await Promise.all([
+          getCountFromServer(usersCol),
+          getCountFromServer(query(usersCol, where("lastSeenAt", ">=", sevenDaysAgo))),
+          getCountFromServer(query(usersCol, where("createdAt", ">=", sevenDaysAgo))),
+          getCountFromServer(query(reportsCol, where("status", "==", "OPEN"))),
+          getCountFromServer(query(reportsCol, where("status", "==", "RESOLVED"))),
+          getDocs(query(reportsCol, orderBy("createdAt", "desc"), limit(50)))
+        ]);
+        S.devEmail = verifiedEmail;
+        S.devStats = {
+          totalUsers: totalSnap.data().count || 0,
+          activeUsers7d: activeSnap.data().count || 0,
+          newUsers7d: newSnap.data().count || 0,
+          openErrorsCount: openCntSnap.data().count || 0,
+          resolvedErrorsCount: resolvedCntSnap.data().count || 0
+        };
+        S.devReports = repSnap.docs.map((d) => {
+          const data = d.data() || {};
+          return {
+            id: d.id,
+            userId: String(data.userId || ""),
+            errorType: String(data.errorType || "Error"),
+            message: String(data.message || ""),
+            stackTrace: String(data.stackTrace || ""),
+            source: String(data.source || "HANDLED"),
+            screen: String(data.screen || "app"),
+            appVersion: String(data.appVersion || ""),
+            androidVersion: String(data.androidVersion || ""),
+            deviceModel: String(data.deviceModel || ""),
+            status: String(data.status || "OPEN"),
+            createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : 0
+          };
+        });
+      } catch (err) {
+        S.devErrorMessage = tr("Could not refresh developer console data. Check your connection.", "تعذّر تحديث بيانات وحدة المطور. تحقق من الاتصال.");
+      } finally {
+        S.devLoadingConsole = false;
+        renderSidebar();
+      }
+    }
+    function installWebErrorHandlers() {
+      if (__devErrorHandlersInstalled) return;
+      __devErrorHandlersInstalled = true;
+      window.addEventListener("error", (ev) => {
+        const msg = ev?.message || ev?.error?.message || "Uncaught Error";
+        const stack = ev?.error?.stack || `${ev?.filename || ""}:${ev?.lineno || 0}:${ev?.colno || 0}`;
+        queueWebErrorReport(ev?.error?.name || "WindowError", msg, stack, "CRASH");
+      });
+      window.addEventListener("unhandledrejection", (ev) => {
+        const reason = ev?.reason;
+        const msg = (reason && typeof reason === "object" && reason.message) ? reason.message : String(reason || "Unhandled Promise Rejection");
+        const stack = (reason && typeof reason === "object" && reason.stack) ? reason.stack : "";
+        queueWebErrorReport((reason && reason.name) || "UnhandledRejection", msg, stack, "HANDLED");
+      });
     }
 
     async function setupCloudSync(user) {
@@ -3401,8 +3753,10 @@
       const uid = user.uid;
       S.syncStatus = "Syncing";
       renderTopbarStatus();
+      runWebTelemetryBootstrap(user);
       const errCb = (label) => (err) => {
         console.warn(`Firestore ${label} listener error:`, err);
+        queueWebErrorReport("CloudSyncError", `${label}: ${err?.message || err}`, err?.stack || "", "CLOUD_SYNC", "cloud_sync");
         S.syncStatus = "Error";
         renderTopbarStatus();
       };
@@ -3667,7 +4021,7 @@
       else cat = "transfer";
 
       return {
-        id: uidGen(),
+        id: `web_sms_${devFingerprint("SMS", "manual", lower)}`,
         sender: "ALG Poste",
         rawBody: text,
         amount,
@@ -3708,18 +4062,31 @@
         liquid_glass_demo: tr("Liquid Glass Lab", "مختبر الزجاج السائل"),
         settings_security: tr("Security & Privacy", "الأمان والخصوصية"),
         settings_language: tr("Language", "اللغة"),
-        settings_developer: tr("Developer & Info", "المطور والمعلومات")
+        settings_developer: tr("Developer & Info", "المطور والمعلومات"),
+        settings_developer_console: tr("The Developer Console", "وحدة تحكم المطور")
       };
       return map[route] || "Vaultix";
     }
 
     function navigate(route, addHistory = true) {
       const targetRoute = VALID_DISPLAY_ROUTES.has(route) ? route : "cards_hub";
-      if (S.route === targetRoute) { S.drawerOpen = false; saveDisplayContainerState(); render(); return; }
+      if (DRAWER_SETTINGS_ROUTES.has(targetRoute)) {
+        if (targetRoute === "settings_developer_console" && !S.isDeveloper) {
+          showToast(tr("Access restricted to verified developer account.", "هذا القسم مخصص لحساب المطور فقط."));
+          return;
+        }
+        S.drawerSettingsRoute = targetRoute;
+        S.drawerOpen = true;
+        renderSidebar();
+        if (targetRoute === "settings_developer_console") refreshDeveloperConsole();
+        return;
+      }
+      if (S.route === targetRoute) { S.drawerOpen = false; S.drawerSettingsRoute = null; saveDisplayContainerState(); render(); return; }
       if (addHistory) S.routeHistory.push(S.route);
       if (S.routeHistory.length > 24) S.routeHistory.shift();
       S.route = targetRoute;
       S.drawerOpen = false;
+      S.drawerSettingsRoute = null;
       S.scrollTop = 0;
       S.__pendingRestoreScrollTop = null;
       saveDisplayContainerState();
@@ -4508,11 +4875,39 @@
       txt.textContent = labels[S.syncStatus] || S.syncStatus;
     }
 
+    function renderDrawerSettingsContent(route) {
+      switch (route) {
+        case "settings_account": return renderSettingsAccount();
+        case "settings_authorisation": return renderSettingsAuthorisation();
+        case "settings_appearance": return renderSettingsAppearance();
+        case "theme_engine": return renderThemeEngineScreen();
+        case "liquid_glass_demo": return renderLiquidGlassLabScreen();
+        case "settings_security": return renderSettingsSecurity();
+        case "settings_language": return renderSettingsLanguage();
+        case "settings_developer": return renderSettingsDeveloper();
+        case "settings_developer_console": return renderSettingsDeveloperConsole();
+        default: return "";
+      }
+    }
+
     function renderSidebar() {
       const el = document.getElementById("sidebarDrawer");
       if (!el) return;
       el.classList.toggle("open", S.drawerOpen);
       document.getElementById("drawerBackdrop")?.classList.toggle("open", S.drawerOpen);
+
+      if (S.drawerSettingsRoute && DRAWER_SETTINGS_ROUTES.has(S.drawerSettingsRoute)) {
+        const backIcon = S.primary.language === "ar" ? "arrow-right" : "arrow-left";
+        const parentRoute = (S.drawerSettingsRoute === "theme_engine" || S.drawerSettingsRoute === "liquid_glass_demo") ? "settings_appearance" : "";
+        el.innerHTML = `
+          <div class="drawer-settings-hdr">
+            <button type="button" class="icon-btn" style="width:38px;height:38px;border-radius:12px;" data-action="drawer-back" data-parent="${parentRoute}" aria-label="${esc(tr("Back", "رجوع"))}">${svgIcon(backIcon, 17)}</button>
+            <div style="font-family:var(--font-display);font-weight:800;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(routeTitle(S.drawerSettingsRoute))}</div>
+          </div>
+          <div class="drawer-settings-body">${renderDrawerSettingsContent(S.drawerSettingsRoute)}</div>
+        `;
+        return;
+      }
 
       const fullName = `${S.primary.firstName || ""} ${S.primary.lastName || ""}`.trim() || S.user?.displayName || tr("Vaultix Member", "مستخدم Vaultix");
       const sub = S.primary.localUsername ? `@${S.primary.localUsername}` : (S.user?.email || tr("Local Guest Vault", "خزينة محلية"));
@@ -4532,6 +4927,20 @@
           </button>
         `).join("")}
       `;
+
+      const prefItems = [
+        { r: "settings_account", icon: "user", label: tr("Account & Backup", "الحساب والنسخ الاحتياطي") },
+        { r: "settings_authorisation", icon: "shield", label: tr("Permissions", "الأذونات والقدرات") },
+        { r: "settings_appearance", icon: "palette", label: tr("Appearance", "المظهر والواجهة") },
+        { r: "theme_engine", icon: "sparkles", label: tr("Theme Engine (33)", "محرك السمات (33)") },
+        { r: "liquid_glass_demo", icon: "droplet", label: tr("Liquid Glass Lab", "مختبر الزجاج السائل") },
+        { r: "settings_security", icon: "lock", label: tr("Security & PIN", "الأمان والقفل") },
+        { r: "settings_language", icon: "globe", label: tr("Language (EN/AR)", "اللغة") },
+        { r: "settings_developer", icon: "settings", label: tr("Developer", "المطور") }
+      ];
+      if (S.isDeveloper) {
+        prefItems.push({ r: "settings_developer_console", icon: "shield", label: tr("The Developer Console", "The Developer Console") });
+      }
 
       el.innerHTML = `
         <div class="drawer-profile-card" data-nav="settings_account">
@@ -4560,16 +4969,7 @@
           { r: "baridimob_sync", icon: "message-square", label: tr("BaridiMob SMS Sync", "مزامنة بريدي موب"), badge: S.pendingSms.length ? String(S.pendingSms.length) : "" }
         ])}
 
-        ${navGroup(tr("Preferences & Engine", "الإعدادات والمحرك"), [
-          { r: "settings_account", icon: "user", label: tr("Account & Backup", "الحساب والنسخ الاحتياطي") },
-          { r: "settings_authorisation", icon: "shield", label: tr("Permissions", "الأذونات والقدرات") },
-          { r: "settings_appearance", icon: "palette", label: tr("Appearance", "المظهر والواجهة") },
-          { r: "theme_engine", icon: "sparkles", label: tr("Theme Engine (33)", "محرك السمات (33)") },
-          { r: "liquid_glass_demo", icon: "droplet", label: tr("Liquid Glass Lab", "مختبر الزجاج السائل") },
-          { r: "settings_security", icon: "lock", label: tr("Security & PIN", "الأمان والقفل") },
-          { r: "settings_language", icon: "globe", label: tr("Language (EN/AR)", "اللغة") },
-          { r: "settings_developer", icon: "settings", label: tr("Developer", "المطور") }
-        ])}
+        ${navGroup(tr("Preferences & Engine", "الإعدادات والمحرك"), prefItems)}
       `;
     }
 
@@ -4619,6 +5019,32 @@
             <span class="dock-lb">${esc(it.label)}</span>
           </button>
         `).join("");
+      }
+      const fab = document.getElementById("dockContextFab");
+      if (fab) {
+        const showFab = ["cards_hub", "keys", "ccps", "square", "dashboard", "income", "expenses", "debts"].includes(S.route);
+        fab.classList.toggle("hidden", !showFab);
+        if (showFab) {
+          if (S.route === "square") {
+            fab.innerHTML = `<span class="${S.refreshingMarkets ? "spin" : ""}" style="display:inline-flex;">${svgIcon("refresh", 20)}</span>`;
+            fab.title = tr("Refresh Square Markets", "تحديث أسعار السكوار");
+            fab.setAttribute("aria-label", fab.title);
+          } else {
+            fab.innerHTML = svgIcon("plus", 22);
+            const labels = {
+              cards_hub: tr("Add Card", "إضافة بطاقة"),
+              keys: tr("Add Key", "إضافة مفتاح"),
+              ccps: tr("Add CCP", "إضافة حساب بريدي"),
+              income: tr("Add Income", "إضافة دخل"),
+              expenses: tr("Add Expense", "إضافة مصروف"),
+              debts: tr("Add Debt", "إضافة دين"),
+              dashboard: tr("Add Transaction", "إضافة معاملة")
+            };
+            fab.title = labels[S.route] || tr("Add", "إضافة");
+            fab.setAttribute("aria-label", fab.title);
+          }
+          fab.dataset.action = "dock-context-fab";
+        }
       }
       renderTopbarStatus();
     }
@@ -4677,15 +5103,14 @@
       const slots = parseCardHubOrder(S.primary.cardHubOrderJson);
       const balParts = formatDzdParts(sum.availableLiquidity);
 
-      // Monthly net delta percentage from user transactions
+      // Monthly net delta percentage anchored to salaryPayday cycle
       let monthDeltaBadge = "";
       if (S.transactions.length > 0) {
-        const now = new Date();
-        const curY = now.getFullYear(), curM = now.getMonth();
+        const [cycleStart, cycleEnd] = computeSalaryCycleBoundsMillis(Date.now(), S.primary.salaryPayday || 1);
         let mInc = 0, mExp = 0;
         for (const tx of S.transactions) {
-          const d = new Date(Number(tx.dateMillis || 0));
-          if (d.getFullYear() === curY && d.getMonth() === curM) {
+          const ts = Number(tx.dateMillis || 0);
+          if (ts >= cycleStart && ts < cycleEnd) {
             if (tx.type === "INCOME") mInc += Number(tx.amount || 0);
             else if (tx.type === "EXPENSE") mExp += Number(tx.amount || 0);
           }
@@ -5281,19 +5706,20 @@
       const pct = goal > 0 ? clamp(Math.round((sum.savingsWithAssets / goal) * 100), 0, 100) : 0;
 
       const months = [];
-      const now = new Date();
-      for (let i = 5; i >= 0; i--) {
-        const dt = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const key = `${dt.getFullYear()}-${dt.getMonth()}`;
+      let [curStart, curEnd] = computeSalaryCycleBoundsMillis(Date.now(), S.primary.salaryPayday || 1);
+      for (let i = 0; i < 6; i++) {
         let inc = 0, exp = 0;
         S.transactions.forEach((t) => {
-          const td = new Date(Number(t.dateMillis || 0));
-          if (`${td.getFullYear()}-${td.getMonth()}` === key) {
+          const ts = Number(t.dateMillis || 0);
+          if (ts >= curStart && ts < curEnd) {
             if (t.type === "INCOME") inc += Number(t.amount || 0);
             else exp += Number(t.amount || 0);
           }
         });
-        months.push({ label: dt.toLocaleDateString("en-US", { month: "short" }), inc, exp });
+        const labelDate = new Date(curStart);
+        months.unshift({ label: labelDate.toLocaleDateString("en-US", { month: "short" }), inc, exp });
+        const prevRef = curStart - 24 * 60 * 60 * 1000;
+        [curStart, curEnd] = computeSalaryCycleBoundsMillis(prevRef, S.primary.salaryPayday || 1);
       }
       const maxVal = Math.max(...months.map((m) => Math.max(m.inc, m.exp)), 1);
 
@@ -5877,7 +6303,6 @@
                 <div style="font-size:11.5px;opacity:.86;margin-top:4px;">${tr("Updated", "آخر تحديث")}: ${snap?.updatedAtMillis ? fmtDateTime(snap.updatedAtMillis) : tr("Default Reference", "أسعار مرجعية")} • ${S.squareEnabledSourceIds.length} ${tr("Sources", "مصادر")}</div>
               </div>
               <div class="row-wrap">
-                <button class="btn btn-sm btn-glass" data-action="refresh-markets">${svgIcon("refresh", 14)} ${S.refreshingMarkets ? "..." : tr("Sync", "تحديث")}</button>
                 <button class="btn btn-sm btn-glass" data-action="open-modal" data-modal="squareCalc">${svgIcon("calculator", 14)} ${tr("Calculator", "الحاسبة")}</button>
                 <button class="btn btn-sm btn-glass" data-action="open-modal" data-modal="squareSources">${svgIcon("radio", 14)} ${tr("Sources", "المصادر")}</button>
               </div>
@@ -5992,6 +6417,7 @@
                 </div>
               `).join("") : `<div class="glass-card" style="text-align:center;padding:28px;color:var(--text-muted);">${tr("No pending SMS suggestions.", "لا توجد إشعارات معلقة حالياً.")}</div>`}
             </div>
+            ${renderSmsBalanceLogSectionHtml()}
           ` : S.smsTab === 1 ? `
             <div class="glass-card row-between">
               <div>
@@ -6472,6 +6898,164 @@
       `;
     }
 
+    function renderSmsBalanceLogSectionHtml() {
+      const processedSet = new Set(Array.isArray(S.processedSmsKeys) ? S.processedSmsKeys : []);
+      const chronological = [...S.smsBalanceHistory].sort((a, b) => Number(a.timestampMillis || 0) - Number(b.timestampMillis || 0));
+      const deltaById = {};
+      for (let i = 0; i < chronological.length; i++) {
+        const cur = chronological[i];
+        const prev = i > 0 ? chronological[i - 1] : null;
+        if (prev && Number.isFinite(Number(cur.balance)) && Number.isFinite(Number(prev.balance))) {
+          deltaById[cur.id] = Number(cur.balance) - Number(prev.balance);
+        } else {
+          deltaById[cur.id] = null;
+        }
+      }
+      const newestFirst = [...chronological].reverse();
+      const visible = S.smsShowAllBalanceHistory ? newestFirst : newestFirst.slice(0, 8);
+      return `
+        <div class="glass-card col-gap" style="gap:10px;margin-top:8px;">
+          <div class="row-between">
+            <div>
+              <div style="font-weight:800;font-size:14.5px;">${tr("Transactions & Balance Log", "سجل العمليات والأرصدة")}</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">${tr("Dismissed operations live here and never re-suggest.", "العمليات المتجاهَلة تبقى هنا ولا يُعاد اقتراحها.")}</div>
+            </div>
+            ${newestFirst.length ? `<button class="btn btn-sm btn-danger" data-action="sms-clear-balance-history">${svgIcon("trash", 13)} ${tr("Clear", "مسح")}</button>` : ""}
+          </div>
+          ${visible.length ? visible.map((snap) => {
+            const baseKey = String(snap.id || "").replace(/^bal_op_/, "");
+            const isAdded = processedSet.has(`added_log_${baseKey}`);
+            const effDelta = (snap.hasTransaction && Number(snap.transactionAmount || 0) > 0)
+              ? (snap.isExpense ? -Number(snap.transactionAmount) : Number(snap.transactionAmount))
+              : deltaById[snap.id];
+            const canAdd = !isAdded && ((snap.hasTransaction && Number(snap.transactionAmount || 0) > 0) || (effDelta !== null && Math.abs(effDelta) > 0.005));
+            const color = effDelta === null ? "var(--text-muted)" : (effDelta > 0.005 ? "var(--success)" : (effDelta < -0.005 ? "var(--error)" : "var(--text-muted)"));
+            const label = effDelta === null ? tr("Opening", "رصيد افتتاحي") : (effDelta > 0.005 ? `+${fmtDzd(effDelta)}` : (effDelta < -0.005 ? `-${fmtDzd(Math.abs(effDelta))}` : tr("Sync", "مزامنة")));
+            const peeked = Boolean(S.smsPeekRawIds[snap.id]);
+            return `
+              <div class="tx-row" style="flex-direction:column;align-items:stretch;gap:6px;" data-sms-log-id="${esc(snap.id)}">
+                <div class="row-between" style="gap:8px;cursor:pointer;" data-action="sms-log-peek" data-id="${esc(snap.id)}">
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-weight:700;font-size:13px;">${esc(snap.sender || "ALG Poste")}</div>
+                    <div style="font-size:11px;color:var(--text-muted);">${fmtDateTime(snap.timestampMillis)}</div>
+                    ${isAdded ? `<span class="badge" style="margin-top:4px;background:rgba(16,185,129,0.16);color:var(--success);border-color:rgba(16,185,129,0.4);">${tr("Added ✓", "مضافة ✓")}</span>` : ""}
+                  </div>
+                  <div style="text-align:end;">
+                    <div class="tabular-nums" style="font-weight:800;font-size:13px;color:${color};">${maskStealth(esc(label))}</div>
+                    <div class="tabular-nums" style="font-size:11px;color:var(--text-muted);">${tr("Solde:", "الرصيد:")} ${maskStealth(esc(fmtDzd(snap.balance || 0)))}</div>
+                  </div>
+                </div>
+                ${peeked && snap.rawBody ? `<div style="font-size:11.5px;padding:8px 10px;border-radius:10px;background:var(--glass-surface);color:var(--text-secondary);">${esc(S.primary.stealthMode ? "••••••" : snap.rawBody)}</div>` : ""}
+                ${canAdd ? `<div style="display:flex;justify-content:flex-end;"><button class="btn btn-sm" data-action="sms-log-add-to" data-id="${esc(snap.id)}" data-delta="${effDelta === null ? "" : String(effDelta)}">Add To</button></div>` : ""}
+              </div>
+            `;
+          }).join("") : `<div style="font-size:12.5px;color:var(--text-muted);padding:12px 0;text-align:center;">${tr("No balance log entries yet.", "لا توجد أرصدة مسجلة بعد.")}</div>`}
+          ${newestFirst.length > 8 ? `<button class="btn btn-sm" data-action="sms-toggle-balance-history">${S.smsShowAllBalanceHistory ? tr("Show Latest 8", "عرض أحدث 8") : `${tr("Show All", "عرض الكل")} (${newestFirst.length})`}</button>` : ""}
+        </div>
+      `;
+    }
+
+    function renderSettingsDeveloperConsole() {
+      if (!S.isDeveloper) {
+        return `
+          <div class="glass-card" style="text-align:center;padding:24px;color:var(--text-muted);">
+            <div style="font-weight:800;color:var(--text-primary);margin-bottom:6px;">${tr("Access Restricted", "صلاحية مرفوضة")}</div>
+            <div style="font-size:12.5px;">${tr("This console is restricted to the verified developer account.", "هذه الوحدة مخصصة لحساب المطور المؤكّد فقط.")}</div>
+          </div>
+        `;
+      }
+      const loadedOpen = S.devReports.filter((r) => r.status !== "RESOLVED").length;
+      const loadedResolved = S.devReports.filter((r) => r.status === "RESOLVED").length;
+      const openCount = Math.max(Number(S.devStats.openErrorsCount || 0), loadedOpen);
+      const resolvedCount = Math.max(Number(S.devStats.resolvedErrorsCount || 0), loadedResolved);
+      const filtered = S.devReports.filter((r) => {
+        if (S.devStatusFilter === "OPEN") return r.status !== "RESOLVED";
+        if (S.devStatusFilter === "RESOLVED") return r.status === "RESOLVED";
+        return true;
+      });
+      const normNew = devNormalizeEmail(S.devNewEmailInput);
+      const normConf = devNormalizeEmail(S.devConfirmEmailInput);
+      const isValidNew = devIsValidEmail(normNew);
+      const matches = normNew.length > 0 && normNew === normConf;
+      const isDiff = normNew !== devNormalizeEmail(S.devEmail);
+      const canTransfer = isValidNew && matches && isDiff && !S.devUpdatingEmail;
+
+      return `
+        <div class="col-gap">
+          <div class="row-between">
+            <span style="font-size:11.5px;color:var(--text-muted);font-weight:700;">${tr("Live stats & sanitized logs", "إحصائيات مباشرة وتقارير محمية")}</span>
+            <button type="button" class="icon-btn" style="width:36px;height:36px;" data-action="dev-refresh" ${S.devLoadingConsole ? "disabled" : ""} aria-label="Refresh">
+              <span class="${S.devLoadingConsole ? "spin" : ""}" style="display:inline-flex;">${svgIcon("refresh", 16)}</span>
+            </button>
+          </div>
+          ${S.devErrorMessage ? `<div class="glass-card" style="border-color:rgba(244,63,94,0.5);color:var(--error);font-size:12px;">${esc(S.devErrorMessage)}</div>` : ""}
+          <div class="kpi-grid">
+            <div class="glass-card" style="padding:10px 12px;">
+              <div class="kpi-label">${tr("Total Users", "إجمالي المستخدمين")}</div>
+              <div class="tabular-nums" style="font-size:20px;font-weight:900;">${Number(S.devStats.totalUsers || 0)}</div>
+              <div style="font-size:10.5px;color:var(--primary);">+${Number(S.devStats.newUsers7d || 0)} ${tr("in 7d", "آخر 7 أيام")}</div>
+            </div>
+            <div class="glass-card" style="padding:10px 12px;">
+              <div class="kpi-label">${tr("Active (7d)", "نشطون (7 أيام)")}</div>
+              <div class="tabular-nums" style="font-size:20px;font-weight:900;">${Number(S.devStats.activeUsers7d || 0)}</div>
+              <div style="font-size:10.5px;color:var(--success);">${tr("Zero-PII count", "بدون بيانات خاصة")}</div>
+            </div>
+          </div>
+          <div class="glass-card" style="padding:10px 12px;border-color:${openCount > 0 ? "rgba(244,63,94,0.45)" : "rgba(16,185,129,0.45)"};">
+            <div class="kpi-label">${tr("Open Error Reports", "الأخطاء المفتوحة")}</div>
+            <div class="tabular-nums" style="font-size:20px;font-weight:900;">${openCount}</div>
+            <div style="font-size:10.5px;color:${openCount > 0 ? "var(--error)" : "var(--success)"};">${resolvedCount} ${tr("resolved", "تم حلها")}</div>
+          </div>
+          <div class="seg-tabs">
+            <button type="button" class="seg-tab ${S.devTab === "ERRORS" ? "active" : ""}" data-action="dev-tab" data-tab="ERRORS">${tr("Errors", "تقارير الأخطاء")}</button>
+            <button type="button" class="seg-tab ${S.devTab === "ACCESS" ? "active" : ""}" data-action="dev-tab" data-tab="ACCESS">${tr("Dev Email", "إيميل المطور")}</button>
+          </div>
+          ${S.devTab === "ERRORS" ? `
+            <div class="row-wrap" style="gap:6px;">
+              <button type="button" class="btn btn-sm ${S.devStatusFilter === "OPEN" ? "btn-danger" : ""}" data-action="dev-filter" data-filter="OPEN">${tr("Open", "مفتوحة")} (${openCount})</button>
+              <button type="button" class="btn btn-sm ${S.devStatusFilter === "RESOLVED" ? "btn-success" : ""}" data-action="dev-filter" data-filter="RESOLVED">${tr("Resolved", "محلولة")} (${resolvedCount})</button>
+              <button type="button" class="btn btn-sm ${S.devStatusFilter === "ALL" ? "btn-primary" : ""}" data-action="dev-filter" data-filter="ALL">${tr("All", "الكل")}</button>
+              ${resolvedCount > 0 ? `<button type="button" class="btn btn-sm" data-action="dev-clear-resolved" title="${esc(tr("Clear resolved", "مسح المحلولة"))}">${svgIcon("trash", 13)}</button>` : ""}
+            </div>
+            ${filtered.length ? filtered.map((r) => {
+              const exp = Boolean(S.devExpandedReportIds[r.id]);
+              const resolved = r.status === "RESOLVED";
+              return `
+                <div class="glass-card col-gap" style="gap:6px;padding:12px;border-color:${resolved ? "rgba(16,185,129,0.4)" : "rgba(244,63,94,0.4)"};">
+                  <div class="row-between">
+                    <span class="badge">${esc(r.source)}</span>
+                    <span style="font-size:10.5px;color:var(--text-muted);">${r.createdAtMs ? fmtDateTime(r.createdAtMs) : "—"}</span>
+                  </div>
+                  <div style="font-weight:800;font-size:13px;word-break:break-word;">${esc(r.errorType)}</div>
+                  ${r.message ? `<div style="font-size:11.5px;color:var(--text-secondary);word-break:break-word;">${esc(r.message)}</div>` : ""}
+                  <div style="font-size:10px;color:var(--text-muted);">v${esc(r.appVersion || "?")} • ${esc(r.androidVersion || "?")} • ${esc(r.screen || "app")}</div>
+                  ${r.stackTrace ? `
+                    <button type="button" class="btn btn-sm" data-action="dev-expand-report" data-id="${esc(r.id)}">${exp ? tr("Hide stack trace", "إخفاء التفاصيل") : tr("Show stack trace", "عرض التفاصيل")}</button>
+                    ${exp ? `<pre style="margin:0;padding:8px;border-radius:10px;background:var(--glass-surface);font-size:9.5px;white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left;max-height:180px;overflow:auto;">${esc(r.stackTrace)}</pre>` : ""}
+                  ` : ""}
+                  <div class="row-wrap" style="gap:6px;margin-top:4px;">
+                    <button type="button" class="btn btn-sm ${resolved ? "" : "btn-success"}" data-action="dev-toggle-status" data-id="${esc(r.id)}" data-next="${resolved ? "OPEN" : "RESOLVED"}">${resolved ? tr("Reopen", "إعادة فتح") : tr("Mark Resolved", "تم الحل")}</button>
+                    <button type="button" class="btn btn-sm btn-danger" data-action="dev-delete-report" data-id="${esc(r.id)}">${svgIcon("trash", 13)} ${tr("Delete", "حذف")}</button>
+                  </div>
+                </div>
+              `;
+            }).join("") : `<div class="glass-card" style="text-align:center;padding:18px;font-size:12px;color:var(--text-muted);">${tr("No error reports.", "لا توجد تقارير أخطاء.")}</div>`}
+          ` : `
+            <div class="glass-card col-gap" style="gap:10px;padding:12px;">
+              <div style="font-weight:800;font-size:13px;">${tr("Current Developer Email", "الحساب المطور الحالي")}</div>
+              <div class="mono" style="font-size:12px;color:var(--success);padding:8px 10px;border-radius:10px;background:var(--glass-surface);direction:ltr;text-align:left;word-break:break-all;">${esc(S.devEmail)}</div>
+              <div style="font-size:11px;color:var(--warning);background:rgba(245,158,11,0.12);padding:8px 10px;border-radius:10px;">
+                ${tr("Double-check the new email. Access transfers immediately and this account will lose console access.", "تأكد من الإيميل مرتين. فور التغيير ستنتقل الصلاحية للإيميل الجديد ويفقد هذا الحساب الوصول للكونسول.")}
+              </div>
+              <div class="field"><label>${tr("New Email", "الإيميل الجديد")}</label><input id="devNewEmailInput" type="email" value="${esc(S.devNewEmailInput)}" dir="ltr" /></div>
+              <div class="field"><label>${tr("Confirm New Email", "تأكيد الإيميل الجديد")}</label><input id="devConfirmEmailInput" type="email" value="${esc(S.devConfirmEmailInput)}" dir="ltr" /></div>
+              <button type="button" class="btn btn-primary" data-action="dev-transfer-email" ${canTransfer ? "" : "disabled"}>${S.devUpdatingEmail ? "..." : tr("Save Developer Email", "حفظ وتغيير إيميل المطور")}</button>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
     // ------------------------------------------------------------------
     // 14. MASTER STAGE ROUTER
     // ------------------------------------------------------------------
@@ -6512,6 +7096,7 @@
         case "settings_security": html = renderSettingsSecurity(); break;
         case "settings_language": html = renderSettingsLanguage(); break;
         case "settings_developer": html = renderSettingsDeveloper(); break;
+        case "settings_developer_console": html = renderSettingsDeveloperConsole(); break;
         default: html = renderCardsHub();
       }
       host.innerHTML = `<div class="stage-inner">${html}</div>`;
@@ -6546,9 +7131,9 @@
       if (root) root.innerHTML = "";
     }
 
-    function openConfirmModal(title, msg, fn) {
+    function openConfirmModal(title, msg, fn, confirmLabel = "") {
       S.confirmAction = fn;
-      openModal("confirm", { title, msg });
+      openModal("confirm", { title, msg, confirmLabel });
     }
 
     function openModal(type, ctx = {}) {
@@ -6901,9 +7486,39 @@
             <div style="font-size:13.5px;color:var(--text-secondary);line-height:1.6;">${esc(ctx.msg || tr("Are you sure you want to continue?", "هل أنت متأكد من المتابعة؟"))}</div>
             <div class="row-wrap" style="justify-content:flex-end;">
               <button type="button" class="btn" data-action="close-modal">${tr("Cancel", "إلغاء")}</button>
-              <button type="button" class="btn btn-danger" data-action="confirm-yes">${tr("Confirm Delete", "تأكيد الحذف")}</button>
+              <button type="button" class="btn btn-danger" data-action="confirm-yes">${esc(ctx.confirmLabel || tr("Confirm Delete", "تأكيد الحذف"))}</button>
             </div>
           </div>
+        `;
+      } else if (type === "smsLogAddTo") {
+        const snap = S.smsBalanceHistory.find((x) => x.id === ctx.id);
+        const effDelta = ctx.delta !== "" && ctx.delta !== undefined ? Number(ctx.delta) : null;
+        const amt = snap?.hasTransaction && Number(snap.transactionAmount || 0) > 0
+          ? Number(snap.transactionAmount)
+          : (effDelta !== null ? Math.abs(effDelta) : 0);
+        const defType = snap?.hasTransaction
+          ? (snap.isExpense ? "EXPENSE" : "INCOME")
+          : ((effDelta ?? 0) >= 0 ? "INCOME" : "EXPENSE");
+        title = "Add To";
+        body = `
+          <form id="modalSmsLogAddForm" class="col-gap" data-id="${esc(ctx.id || "")}" data-amt="${amt}">
+            <div style="font-weight:800;font-size:15px;" class="tabular-nums">${fmtDzd(amt)}</div>
+            <div class="field">
+              <label>${tr("Type", "النوع")}</label>
+              <select id="mslaType">
+                <option value="EXPENSE" ${defType === "EXPENSE" ? "selected" : ""}>${tr("Expense", "مصروف")}</option>
+                <option value="INCOME" ${defType === "INCOME" ? "selected" : ""}>${tr("Income", "دخل")}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>${tr("Category", "الفئة")}</label>
+              <select id="mslaCat">
+                ${[...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES].filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i).map((c) => `<option value="${c.id}" ${c.id === (defType === "EXPENSE" ? "other" : "transfer") ? "selected" : ""}>${c.icon} ${esc(tr(c.en, c.ar))}</option>`).join("")}
+              </select>
+            </div>
+            <div class="field"><label>${tr("Reason / Source (optional)", "السبب / الجهة (اختياري)")}</label><input id="mslaTitle" placeholder="${esc(tr("e.g. Store, Salary...", "مثال: متجر، تحويل..."))}" /></div>
+            <button type="submit" class="btn btn-primary">Add To</button>
+          </form>
         `;
       } else if (type === "fbConfig") {
         title = tr("Firebase Web Config Override", "تعديل إعدادات Firebase");
@@ -6998,14 +7613,45 @@
       const navBtn = e.target.closest("[data-nav]");
       if (navBtn) { navigate(navBtn.dataset.nav); return; }
 
-      if (e.target.id === "drawerBackdrop") { S.drawerOpen = false; render(); return; }
+      if (e.target.id === "drawerBackdrop") { S.drawerOpen = false; S.drawerSettingsRoute = null; render(); return; }
       if (e.target.id === "activeModalBackdrop") { closeModal(); return; }
 
       const actEl = e.target.closest("[data-action]");
       if (!actEl) return;
       const act = actEl.dataset.action;
 
-      if (act === "toggle-drawer") { S.drawerOpen = !S.drawerOpen; renderSidebar(); return; }
+      if (act === "toggle-drawer") {
+        S.drawerOpen = !S.drawerOpen;
+        if (!S.drawerOpen) S.drawerSettingsRoute = null;
+        renderSidebar();
+        return;
+      }
+      if (act === "drawer-back") {
+        const parent = actEl.dataset.parent || "";
+        S.drawerSettingsRoute = parent || null;
+        renderSidebar();
+        return;
+      }
+      if (act === "dock-context-fab") {
+        if (S.route === "square") { await refreshAllMarkets(true); return; }
+        if (S.route === "keys") { openModal("key"); return; }
+        if (S.route === "ccps") { openModal("ccp"); return; }
+        if (S.route === "debts") { openModal("debt"); return; }
+        if (S.route === "income") { openModal("tx", { txType: "INCOME" }); return; }
+        if (S.route === "expenses" || S.route === "dashboard") { openModal("tx", { txType: "EXPENSE" }); return; }
+        if (S.route === "cards_hub") {
+          if (!S.primary.thirdCardEnabled) {
+            S.primary.thirdCardEnabled = true;
+            await pushPrimarySettings();
+            render();
+            openModal("cardEdit", { slot: "THIRD" });
+          } else {
+            openModal("cardEdit", { slot: "CLASSIC" });
+          }
+          return;
+        }
+        return;
+      }
       if (act === "go-back") { goBack(); return; }
       if (act === "close-modal") { closeModal(); return; }
       if (act === "copy-text") { copyText(actEl.dataset.val); return; }
@@ -7305,6 +7951,13 @@
         const parsed = analyzeSmsText(body);
         if (!parsed) { showToast(tr("Paste a message first", "أدخل نص الرسالة أولاً")); return; }
         if (parsed.ignored) { showToast(tr(parsed.reasonEn, parsed.reasonAr)); return; }
+        const baseKey = String(parsed.id || "").replace(/^bal_op_/, "");
+        const historyBaseIds = new Set(S.smsBalanceHistory.map((h) => String(h.id || "").replace(/^bal_op_/, "")));
+        const processedSet = new Set(S.processedSmsKeys);
+        if (historyBaseIds.has(baseKey) || processedSet.has(baseKey) || processedSet.has(`bal_op_${baseKey}`)) {
+          showToast(tr("Already recorded in Transactions & Balance Log", "موجودة مسبقاً في سجل العمليات والأرصدة"));
+          return;
+        }
         S.pendingSms.unshift(parsed);
         S.smsSync.pendingSmsSuggestionsJson = JSON.stringify(S.pendingSms);
         if (parsed.extractedBalance != null) {
@@ -7320,6 +7973,11 @@
         const idx = S.pendingSms.findIndex((x) => x.id === actEl.dataset.id);
         if (idx >= 0) {
           const s = S.pendingSms.splice(idx, 1)[0];
+          const baseKey = String(s.id || "").replace(/^bal_op_/, "");
+          const nextKeys = new Set(S.processedSmsKeys);
+          [s.id, baseKey, `bal_op_${baseKey}`, `added_log_${baseKey}`].forEach((k) => nextKeys.add(k));
+          S.processedSmsKeys = [...nextKeys];
+          S.smsSync.processedSmsKeysJson = JSON.stringify(S.processedSmsKeys);
           S.smsSync.pendingSmsSuggestionsJson = JSON.stringify(S.pendingSms);
           const tx = {
             id: docIdForTx(nextNumericRecordId()), type: s.isExpense ? "EXPENSE" : "INCOME", amount: Number(s.amount || 0),
@@ -7335,9 +7993,156 @@
         return;
       }
       if (act === "dismiss-sms") {
-        S.pendingSms = S.pendingSms.filter((x) => x.id !== actEl.dataset.id);
+        const id = actEl.dataset.id;
+        const baseKey = String(id || "").replace(/^bal_op_/, "");
+        const dismissed = S.pendingSms.find((x) => x.id === id || String(x.id || "").replace(/^bal_op_/, "") === baseKey);
+        S.pendingSms = S.pendingSms.filter((x) => x.id !== id && String(x.id || "").replace(/^bal_op_/, "") !== baseKey);
+        const historyBaseIds = new Set(S.smsBalanceHistory.map((h) => String(h.id || "").replace(/^bal_op_/, "")));
+        if (dismissed && !historyBaseIds.has(baseKey)) {
+          const prevBal = S.smsBalanceHistory
+            .filter((h) => Number(h.timestampMillis || 0) <= Number(dismissed.receivedAtMillis || Date.now()))
+            .sort((a, b) => Number(b.timestampMillis || 0) - Number(a.timestampMillis || 0))[0]?.balance;
+          const refBal = Number.isFinite(Number(prevBal)) ? Number(prevBal) : (Number(S.smsSync.latestSmsBalanceAmount) >= 0 ? Number(S.smsSync.latestSmsBalanceAmount) : 0);
+          S.smsBalanceHistory.push({
+            id: baseKey,
+            sender: dismissed.sender || "ALG Poste",
+            balance: dismissed.extractedBalance != null ? Number(dismissed.extractedBalance) : refBal,
+            transactionAmount: Number(dismissed.amount || 0),
+            hasTransaction: Number(dismissed.amount || 0) > 0,
+            isExpense: Boolean(dismissed.isExpense),
+            hasExplicitFeeKeyword: Boolean(dismissed.hasExplicitFeeKeyword),
+            timestampMillis: Number(dismissed.receivedAtMillis || Date.now()),
+            rawBody: String(dismissed.rawBody || "")
+          });
+          S.smsBalanceHistory.sort((a, b) => Number(a.timestampMillis || 0) - Number(b.timestampMillis || 0));
+          S.smsSync.smsBalanceHistoryJson = JSON.stringify(S.smsBalanceHistory);
+        }
+        const nextKeys = new Set(S.processedSmsKeys);
+        [id, baseKey, `bal_op_${baseKey}`].forEach((k) => { if (k) nextKeys.add(k); });
+        S.processedSmsKeys = [...nextKeys];
+        S.smsSync.processedSmsKeysJson = JSON.stringify(S.processedSmsKeys);
         S.smsSync.pendingSmsSuggestionsJson = JSON.stringify(S.pendingSms);
-        await pushSmsSyncSettings(); render(); return;
+        await pushSmsSyncSettings();
+        showToast(tr("Moved to Transactions & Balance Log", "تم نقل العملية إلى سجل العمليات والأرصدة"));
+        render();
+        return;
+      }
+      if (act === "sms-log-peek") {
+        const id = actEl.dataset.id;
+        S.smsPeekRawIds[id] = !S.smsPeekRawIds[id];
+        render();
+        return;
+      }
+      if (act === "sms-log-add-to") {
+        openModal("smsLogAddTo", { id: actEl.dataset.id, delta: actEl.dataset.delta });
+        return;
+      }
+      if (act === "sms-toggle-balance-history") {
+        S.smsShowAllBalanceHistory = !S.smsShowAllBalanceHistory;
+        render();
+        return;
+      }
+      if (act === "sms-clear-balance-history") {
+        openConfirmModal(tr("Clear Balance Log?", "مسح سجل الأرصدة؟"), tr("Remove all logged balance snapshots?", "حذف جميع سجلات الأرصدة؟"), async () => {
+          S.smsBalanceHistory = [];
+          S.smsSync.smsBalanceHistoryJson = "[]";
+          await pushSmsSyncSettings();
+          render();
+        });
+        return;
+      }
+      if (act === "dev-refresh") { await refreshDeveloperConsole(); return; }
+      if (act === "dev-tab") { S.devTab = actEl.dataset.tab || "ERRORS"; renderSidebar(); return; }
+      if (act === "dev-filter") { S.devStatusFilter = actEl.dataset.filter || "OPEN"; renderSidebar(); return; }
+      if (act === "dev-expand-report") {
+        const id = actEl.dataset.id;
+        S.devExpandedReportIds[id] = !S.devExpandedReportIds[id];
+        renderSidebar();
+        return;
+      }
+      if (act === "dev-toggle-status" && S.isDeveloper && S.fbDb) {
+        const id = actEl.dataset.id;
+        const nextStatus = actEl.dataset.next === "RESOLVED" ? "RESOLVED" : "OPEN";
+        try {
+          await updateDoc(doc(S.fbDb, "app_error_reports", id), { status: nextStatus, updatedAt: serverTimestamp() });
+          const prev = S.devReports.find((r) => r.id === id);
+          if (prev && prev.status !== nextStatus) {
+            prev.status = nextStatus;
+            const d = nextStatus === "RESOLVED" ? 1 : -1;
+            S.devStats.openErrorsCount = Math.max(0, Number(S.devStats.openErrorsCount || 0) - d);
+            S.devStats.resolvedErrorsCount = Math.max(0, Number(S.devStats.resolvedErrorsCount || 0) + d);
+          }
+          renderSidebar();
+        } catch { showToast(tr("Could not update report status", "تعذّر تحديث حالة التقرير")); }
+        return;
+      }
+      if (act === "dev-delete-report" && S.isDeveloper && S.fbDb) {
+        const id = actEl.dataset.id;
+        openConfirmModal(tr("Delete error report?", "حذف تقرير الخطأ؟"), tr("This removes the report permanently.", "سيتم حذف التقرير نهائياً."), async () => {
+          try {
+            await deleteDoc(doc(S.fbDb, "app_error_reports", id));
+            const rem = S.devReports.find((r) => r.id === id);
+            S.devReports = S.devReports.filter((r) => r.id !== id);
+            if (rem) {
+              if (rem.status === "RESOLVED") S.devStats.resolvedErrorsCount = Math.max(0, Number(S.devStats.resolvedErrorsCount || 0) - 1);
+              else S.devStats.openErrorsCount = Math.max(0, Number(S.devStats.openErrorsCount || 0) - 1);
+            }
+            showToast(tr("Report deleted", "تم حذف التقرير"));
+            renderSidebar();
+          } catch { showToast(tr("Could not delete report", "تعذّر حذف التقرير")); }
+        });
+        return;
+      }
+      if (act === "dev-clear-resolved" && S.isDeveloper && S.fbDb) {
+        const resolvedIds = S.devReports.filter((r) => r.status === "RESOLVED").map((r) => r.id);
+        if (!resolvedIds.length) return;
+        try {
+          const batch = writeBatch(S.fbDb);
+          resolvedIds.forEach((id) => batch.delete(doc(S.fbDb, "app_error_reports", id)));
+          await batch.commit();
+          const removedSet = new Set(resolvedIds);
+          S.devReports = S.devReports.filter((r) => !removedSet.has(r.id));
+          S.devStats.resolvedErrorsCount = Math.max(0, Number(S.devStats.resolvedErrorsCount || 0) - resolvedIds.length);
+          showToast(tr("Cleared resolved reports", "تم مسح التقارير المحلولة"));
+          renderSidebar();
+        } catch { showToast(tr("Could not clear reports", "تعذّر مسح التقارير")); }
+        return;
+      }
+      if (act === "dev-transfer-email" && S.isDeveloper && S.fbDb && S.user) {
+        const newE = devNormalizeEmail(document.getElementById("devNewEmailInput")?.value ?? S.devNewEmailInput);
+        const confE = devNormalizeEmail(document.getElementById("devConfirmEmailInput")?.value ?? S.devConfirmEmailInput);
+        if (!devIsValidEmail(newE) || newE !== confE) {
+          showToast(tr("Please verify both emails match and are valid", "تأكد من صحة وتطابق البريدين"));
+          return;
+        }
+        openConfirmModal(
+          tr("Confirm Developer Transfer", "تأكيد نقل صلاحية المطور"),
+          tr(`Developer Console access will transfer immediately to: ${newE}`, `ستنتقل صلاحية The Developer Console فوراً إلى: ${newE}`),
+          async () => {
+            S.devUpdatingEmail = true;
+            renderSidebar();
+            try {
+              await updateDoc(doc(S.fbDb, "app_config", "developer"), {
+                developerEmail: newE,
+                updatedByUid: S.user.uid,
+                updatedAt: serverTimestamp()
+              });
+              S.isDeveloper = false;
+              S.devEmail = "";
+              S.devNewEmailInput = "";
+              S.devConfirmEmailInput = "";
+              S.drawerSettingsRoute = null;
+              showToast(tr(`Developer access transferred to ${newE} ✓`, `تم نقل صلاحية المطور إلى ${newE} ✓`));
+            } catch {
+              showToast(tr("Could not update developer email", "تعذّر تحديث إيميل المطور"));
+            } finally {
+              S.devUpdatingEmail = false;
+              renderSidebar();
+            }
+          },
+          tr("Confirm Transfer", "تأكيد النقل")
+        );
+        return;
       }
       if (act === "dismiss-failed-sms") {
         S.dismissedFailedIds.push(actEl.dataset.id);
@@ -7429,6 +8234,17 @@
     });
 
     document.addEventListener("input", async (e) => {
+      if (e.target.id === "devNewEmailInput" || e.target.id === "devConfirmEmailInput") {
+        if (e.target.id === "devNewEmailInput") S.devNewEmailInput = e.target.value;
+        else S.devConfirmEmailInput = e.target.value;
+        const btn = document.querySelector('[data-action="dev-transfer-email"]');
+        if (btn) {
+          const n1 = devNormalizeEmail(S.devNewEmailInput);
+          const n2 = devNormalizeEmail(S.devConfirmEmailInput);
+          btn.disabled = !(devIsValidEmail(n1) && n1 === n2 && n1 !== devNormalizeEmail(S.devEmail) && !S.devUpdatingEmail);
+        }
+        return;
+      }
       if (e.target.id === "txSearchInput") {
         const t = e.target.dataset.txType === "INCOME" ? "INCOME" : "EXPENSE";
         if (t === "INCOME") S.txSearchIncome = e.target.value;
@@ -7892,6 +8708,41 @@
           S.pendingImportText = null;
           showToast(tr("Backup operation failed: ", "فشل العملية: ") + err.message);
         }
+      } else if (id === "modalSmsLogAddForm") {
+        const snapId = e.target.dataset.id;
+        const amt = Number(e.target.dataset.amt || 0);
+        const snap = S.smsBalanceHistory.find((x) => x.id === snapId);
+        if (!snap || !(amt > 0.005)) { closeModal(); return; }
+        const type = document.getElementById("mslaType").value === "INCOME" ? "INCOME" : "EXPENSE";
+        const cat = document.getElementById("mslaCat").value || (type === "EXPENSE" ? "other" : "transfer");
+        const reason = document.getElementById("mslaTitle").value.trim();
+        const fallbackTitle = type === "EXPENSE"
+          ? tr("BaridiMob Expense (ALG Poste)", "مصروف بريدي موب (بريد الجزائر)")
+          : tr("BaridiMob Income (ALG Poste)", "دخل بريدي موب (بريد الجزائر)");
+        const tx = {
+          id: docIdForTx(nextNumericRecordId()),
+          type,
+          amount: amt,
+          category: cat,
+          title: reason || fallbackTitle,
+          note: `${snap.sender || "ALG Poste"}: ${snap.rawBody || ""}`.slice(0, 240),
+          dateMillis: Number(snap.timestampMillis || Date.now()),
+          salaryCredit: false,
+          paidFromSavings: false
+        };
+        S.transactions.unshift(tx);
+        const baseKey = String(snap.id || "").replace(/^bal_op_/, "");
+        const nextKeys = new Set(S.processedSmsKeys);
+        [snap.id, baseKey, `bal_op_${baseKey}`, `added_log_${baseKey}`].forEach((k) => { if (k) nextKeys.add(k); });
+        S.processedSmsKeys = [...nextKeys];
+        S.smsSync.processedSmsKeysJson = JSON.stringify(S.processedSmsKeys);
+        S.pendingSms = S.pendingSms.filter((x) => x.id !== snap.id && String(x.id || "").replace(/^bal_op_/, "") !== baseKey);
+        S.smsSync.pendingSmsSuggestionsJson = JSON.stringify(S.pendingSms);
+        await pushTransactionDoc(tx);
+        await pushSmsSyncSettings();
+        closeModal();
+        showToast(type === "EXPENSE" ? tr("Added to Expenses", "تمت الإضافة إلى المصاريف") : tr("Added to Income", "تمت الإضافة إلى الدخل"));
+        render();
       } else if (id === "modalFbCfgForm") {
         try {
           const parsed = JSON.parse(document.getElementById("mfbJson").value);
@@ -8133,6 +8984,7 @@
     // ------------------------------------------------------------------
     let lastAuthUid = null;
     async function boot() {
+      installWebErrorHandlers();
       let guestWasActive = false;
       try {
         guestWasActive = localStorage.getItem(STORAGE_KEYS.GUEST_ACTIVE) === "1";

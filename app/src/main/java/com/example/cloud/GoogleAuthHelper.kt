@@ -190,10 +190,10 @@ object GoogleAuthHelper {
                     onAuthError("Unexpected credential type returned by Credential Manager.")
                 }
             } catch (e: GetCredentialCancellationException) {
-                Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+                if (com.example.BuildConfig.DEBUG) Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
                 onAuthCancelled()
             } catch (e: NoCredentialException) {
-                Log.w(TAG, "No Google credential available on device: ${e.message}", e)
+                if (com.example.BuildConfig.DEBUG) Log.w(TAG, "No Google credential available on device: ${e.message}", e)
                 onAuthError(
                     if (isArabic) {
                         "لا يوجد حساب Google محفوظ على الجهاز — أضف حساباً أو أنشئ حساباً جديداً بأي بريد إلكتروني"
@@ -204,7 +204,7 @@ object GoogleAuthHelper {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Google Sign-In failed", e)
+                if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Google Sign-In failed", e)
                 onAuthError(e.localizedMessage ?: "Google Sign-In failed")
             }
         }
@@ -374,14 +374,14 @@ object GoogleAuthHelper {
             try {
                 beforeFirebaseSignOut()
             } catch (e: Exception) {
-                Log.w(TAG, "Pre-sign-out cleanup warning: ${e.message}")
+                if (com.example.BuildConfig.DEBUG) Log.w(TAG, "Pre-sign-out cleanup warning: ${e.message}")
             }
             try {
                 kotlinx.coroutines.withTimeoutOrNull(2_000L) {
                     credentialManager.clearCredentialState(ClearCredentialStateRequest())
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to clear credential state: ${e.message}")
+                if (com.example.BuildConfig.DEBUG) Log.w(TAG, "Failed to clear credential state: ${e.message}")
             } finally {
                 resolveAuth(context)?.signOut()
                 onSignOutComplete()

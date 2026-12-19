@@ -172,7 +172,9 @@ object VaultCryptoManager {
 
     private fun recordCryptoWarning(message: String, error: Exception) {
         lastCryptoWarning = "$message: ${error.javaClass.simpleName}"
-        runCatching { android.util.Log.w("VaultCryptoManager", message, error) }
+        if (com.example.BuildConfig.DEBUG) {
+            runCatching { android.util.Log.w("VaultCryptoManager", message, error) }
+        }
     }
 
     fun isSaltedPatternHash(storedHash: String): Boolean = storedHash.startsWith(HASH_PREFIX)

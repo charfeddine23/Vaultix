@@ -78,7 +78,7 @@ object DebtReminderScheduler {
         val now = System.currentTimeMillis()
 
         if (reminderTime <= now) {
-            Log.d(TAG, "Reminder time is already in the past for debt ${debt.id}")
+            if (com.example.BuildConfig.DEBUG) Log.d(TAG, "Reminder time is already in the past for debt ${debt.id}")
             return
         }
 
@@ -105,9 +105,9 @@ object DebtReminderScheduler {
                 reminderTime,
                 pendingIntent
             )
-            Log.d(TAG, "Scheduled 24h debt reminder for debt ${debt.id} at $reminderTime")
+            if (com.example.BuildConfig.DEBUG) Log.d(TAG, "Scheduled 24h debt reminder for debt ${debt.id} at $reminderTime")
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to schedule debt reminder", e)
+            if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Failed to schedule debt reminder", e)
         }
     }
 
@@ -126,7 +126,7 @@ object DebtReminderScheduler {
         if (pendingIntent != null) {
             alarmManager.cancel(pendingIntent)
             pendingIntent.cancel()
-            Log.d(TAG, "Cancelled debt reminder for debt $debtId")
+            if (com.example.BuildConfig.DEBUG) Log.d(TAG, "Cancelled debt reminder for debt $debtId")
         }
     }
 

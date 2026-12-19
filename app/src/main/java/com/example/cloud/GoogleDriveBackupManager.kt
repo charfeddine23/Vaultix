@@ -146,7 +146,7 @@ object GoogleDriveBackupManager {
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiException) {
-            Log.w(TAG, "Drive authorization failed with statusCode=${e.statusCode}: ${e.message}", e)
+            if (com.example.BuildConfig.DEBUG) Log.w(TAG, "Drive authorization failed with statusCode=${e.statusCode}: ${e.message}", e)
             GoogleDriveBackupPrefs.updateConfig(appCtx) {
                 it.copy(drivePermissionGranted = false)
             }
@@ -155,7 +155,7 @@ object GoogleDriveBackupManager {
                 needsSignIn = e.statusCode == 4 || e.statusCode == 16
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Drive authorization error", e)
+            if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Drive authorization error", e)
             DriveAuthResult.Failed(e.localizedMessage ?: "Google Drive authorization error")
         }
     }

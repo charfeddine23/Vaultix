@@ -34,7 +34,7 @@ class DebtReminderReceiver : BroadcastReceiver() {
 
         val realm = com.example.data.SessionMetaStore.getSessionRealm(context)
         if (realm == com.example.data.SessionMetaStore.REALM_NONE) {
-            Log.d(TAG, "User is signed out; suppressing debt reminder notification.")
+            if (com.example.BuildConfig.DEBUG) Log.d(TAG, "User is signed out; suppressing debt reminder notification.")
             return
         }
 
@@ -45,7 +45,7 @@ class DebtReminderReceiver : BroadcastReceiver() {
         val remainingAmount = intent.getDoubleExtra(EXTRA_REMAINING_AMOUNT, 0.0)
         val isOwedByMe = intent.getBooleanExtra(EXTRA_IS_OWED_BY_ME, true)
 
-        Log.d(TAG, "Debt reminder received for ID: $debtId")
+        if (com.example.BuildConfig.DEBUG) Log.d(TAG, "Debt reminder received for ID: $debtId")
 
         // Make sure notification channel exists
         DebtReminderScheduler.createNotificationChannel(context)
@@ -57,7 +57,7 @@ class DebtReminderReceiver : BroadcastReceiver() {
                 android.Manifest.permission.POST_NOTIFICATIONS
             )
             if (permissionStatus != PackageManager.PERMISSION_GRANTED) {
-                Log.w(TAG, "Notification permission not granted, skipping notification")
+                if (com.example.BuildConfig.DEBUG) Log.w(TAG, "Notification permission not granted, skipping notification")
                 return
             }
         }
@@ -71,7 +71,7 @@ class DebtReminderReceiver : BroadcastReceiver() {
                         val db = AppDatabase.getDatabase(context)
                         val debt = db.appDao().getDebtById(debtId)
                         if (debt == null || debt.isPaid || debt.remainingAmount <= 0.001) {
-                            Log.d(TAG, "Debt $debtId is missing, paid, or settled. Notification suppressed.")
+                            if (com.example.BuildConfig.DEBUG) Log.d(TAG, "Debt $debtId is missing, paid, or settled. Notification suppressed.")
                             return@launch
                         }
                     } else if (realm == com.example.data.SessionMetaStore.REALM_CLOUD) {
@@ -81,7 +81,7 @@ class DebtReminderReceiver : BroadcastReceiver() {
                             if (snapshot != null) {
                                 val debt = snapshot.firstOrNull { it.id == debtId }
                                 if (debt == null || debt.isPaid || debt.remainingAmount <= 0.001) {
-                                    Log.d(TAG, "Cloud debt $debtId is missing, paid, or settled. Notification suppressed.")
+                                    if (com.example.BuildConfig.DEBUG) Log.d(TAG, "Cloud debt $debtId is missing, paid, or settled. Notification suppressed.")
                                     return@launch
                                 }
                             }
@@ -91,7 +91,7 @@ class DebtReminderReceiver : BroadcastReceiver() {
 
                 postNotification(context, debtId, personName, remainingAmount, isOwedByMe)
             } catch (t: Throwable) {
-                Log.e(TAG, "Error handling debt reminder broadcast", t)
+                if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Error handling debt reminder broadcast", t)
             } finally {
                 runCatching { pendingResult.finish() }
             }
@@ -163,9 +163,9 @@ class DebtReminderReceiver : BroadcastReceiver() {
         val notificationId = (debtId and 0x7FFFFFFF).toInt().coerceAtLeast(1001)
         try {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
-            Log.d(TAG, "Successfully posted debt reminder notification for ID: $debtId")
+            if (com.example.BuildConfig.DEBUG) Log.d(TAG, "Successfully posted debt reminder notification for ID: $debtId")
         } catch (e: SecurityException) {
-            Log.e(TAG, "SecurityException while showing notification", e)
+            if (com.example.BuildConfig.DEBUG) Log.e(TAG, "SecurityException while showing notification", e)
         }
     }
 }

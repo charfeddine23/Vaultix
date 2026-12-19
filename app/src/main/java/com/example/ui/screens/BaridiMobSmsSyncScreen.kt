@@ -76,6 +76,7 @@ import com.example.data.TransactionType
 import com.example.data.UserSettings
 import com.example.data.VaultDisplayStateStore
 import com.example.sms.AlgPosteSmsAnalyzer
+import com.example.sms.AlgPosteSmsCodec
 import com.example.sms.ArchivedSmsStudyReport
 import com.example.sms.SmsBalanceSnapshot
 import com.example.sms.SmsFailedTransactionEntry
@@ -382,6 +383,9 @@ fun BaridiMobSmsSyncScreen(
                     val recoveryMap = remember(failedTransactions) {
                         failedTransactions.groupBy { it.recoverySmsId }
                     }
+                    val processedKeysSet = remember(userSettings.processedSmsKeysJson) {
+                        AlgPosteSmsCodec.parseProcessedKeys(userSettings.processedSmsKeysJson)
+                    }
                     val visible = if (showAllBalanceHistory) newestHistoryFirst else newestHistoryFirst.take(8)
                     visible.forEach { snap ->
                         HorizontalDivider(
@@ -403,6 +407,8 @@ fun BaridiMobSmsSyncScreen(
                             }
                             else -> null to colors.adaptiveRose
                         }
+                        val snapBaseKey = snap.id.removePrefix("bal_op_")
+                        val isAlreadyAdded = "added_log_$snapBaseKey" in processedKeysSet
                         SmsCleanBalanceTimelineRow(
                             snapshot = snap,
                             delta = deltaBySnapshotId[snap.id],
@@ -412,6 +418,7 @@ fun BaridiMobSmsSyncScreen(
                             colors = colors,
                             failedStatusLabel = statusBadge.first,
                             failedStatusColor = statusBadge.second,
+                            isAlreadyAdded = isAlreadyAdded,
                             onAddToFromLog = { targetSnap, effDelta ->
                                 pendingBalanceLogAddTarget = targetSnap to effDelta
                             }

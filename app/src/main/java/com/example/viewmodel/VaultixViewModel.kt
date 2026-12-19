@@ -4547,13 +4547,21 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                             attempt = 0
                         } else {
                             stepResult.exceptionOrNull()?.let { err ->
-                                DeveloperTelemetryManager.recordHandledError(
+                                val queued = DeveloperTelemetryManager.recordHandledError(
                                     context = getApplication(),
                                     errorType = err.javaClass.simpleName.ifBlank { "CloudSyncError" },
                                     throwable = err,
                                     source = ErrorReportSource.CLOUD_SYNC,
                                     screen = "cloud_sync"
                                 )
+                                if (queued) {
+                                    viewModelScope.launch(Dispatchers.IO) {
+                                        delay(5_000L)
+                                        developerTelemetryRepository?.let { repo ->
+                                            DeveloperTelemetryManager.flushQueuedReportsIfSignedIn(getApplication(), repo)
+                                        }
+                                    }
+                                }
                             }
                             delay(retryDelays[attempt.coerceAtMost(retryDelays.lastIndex)])
                             if (attempt < retryDelays.lastIndex) {
@@ -7604,7 +7612,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 val remaining = AlgPosteSmsCodec.parseSuggestions(current.pendingSmsSuggestionsJson)
                     .filterNot { it.id == suggestionId || it.id.removePrefix("bal_op_") == baseKey }
                 val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson) +
-                    listOf(suggestionId, baseKey, "bal_op_$baseKey")
+                    listOf(suggestionId, baseKey, "bal_op_$baseKey", "added_log_$baseKey")
                 current.copy(
                     pendingSmsSuggestionsJson = AlgPosteSmsCodec.encodeSuggestions(remaining),
                     processedSmsKeysJson = AlgPosteSmsCodec.encodeProcessedKeys(processed)
@@ -7766,7 +7774,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                 val remaining = AlgPosteSmsCodec.parseSuggestions(current.pendingSmsSuggestionsJson)
                     .filterNot { it.id == snapshot.id || it.id.removePrefix("bal_op_") == baseKey }
                 val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson) +
-                    listOf(snapshot.id, baseKey, "bal_op_$baseKey")
+                    listOf(snapshot.id, baseKey, "bal_op_$baseKey", "added_log_$baseKey")
                 current.copy(
                     pendingSmsSuggestionsJson = AlgPosteSmsCodec.encodeSuggestions(remaining),
                     processedSmsKeysJson = AlgPosteSmsCodec.encodeProcessedKeys(processed)
@@ -8287,7 +8295,7 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         val expectedUid = firebaseAuth?.currentUser?.uid ?: return
         _developerConsoleState.value = _developerConsoleState.value.copy(isCheckingAccess = true)
         viewModelScope.launch(Dispatchers.IO) {
-            repo.registerUserPresence(APP_VERSION)
+            repo.registerUserPresence(APP_VERSION, getApplication())
             DeveloperTelemetryManager.flushQueuedReportsIfSignedIn(getApplication(), repo)
             val verifiedEmail = repo.checkAndBootstrapDeveloperAccess()
             if (firebaseAuth?.currentUser?.uid != expectedUid) return@launch
@@ -8348,10 +8356,24 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val result = repo.updateReportStatus(reportId, status)
             if (result.isSuccess) {
-                val updatedList = _developerConsoleState.value.reports.map { item ->
+                val current = _developerConsoleState.value
+                val previous = current.reports.firstOrNull { it.id == reportId }
+                val updatedList = current.reports.map { item ->
                     if (item.id == reportId) item.copy(status = status.wireValue) else item
                 }
-                _developerConsoleState.value = _developerConsoleState.value.copy(reports = updatedList)
+                val updatedStats = if (previous != null && previous.parsedStatus != status) {
+                    val deltaResolved = if (status == ErrorReportStatus.RESOLVED) 1L else -1L
+                    current.stats.copy(
+                        openErrorsCount = (current.stats.openErrorsCount - deltaResolved).coerceAtLeast(0L),
+                        resolvedErrorsCount = (current.stats.resolvedErrorsCount + deltaResolved).coerceAtLeast(0L)
+                    )
+                } else {
+                    current.stats
+                }
+                _developerConsoleState.value = current.copy(
+                    reports = updatedList,
+                    stats = updatedStats
+                )
             } else {
                 _toastEvent.emit(
                     if (isAr) "تعذّر تحديث حالة التقرير" else "Could not update report status"
@@ -8367,8 +8389,20 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val result = repo.deleteErrorReport(reportId)
             if (result.isSuccess) {
-                _developerConsoleState.value = _developerConsoleState.value.copy(
-                    reports = _developerConsoleState.value.reports.filterNot { it.id == reportId }
+                val current = _developerConsoleState.value
+                val removed = current.reports.firstOrNull { it.id == reportId }
+                val updatedStats = if (removed != null) {
+                    if (removed.isResolved) {
+                        current.stats.copy(resolvedErrorsCount = (current.stats.resolvedErrorsCount - 1L).coerceAtLeast(0L))
+                    } else {
+                        current.stats.copy(openErrorsCount = (current.stats.openErrorsCount - 1L).coerceAtLeast(0L))
+                    }
+                } else {
+                    current.stats
+                }
+                _developerConsoleState.value = current.copy(
+                    reports = current.reports.filterNot { it.id == reportId },
+                    stats = updatedStats
                 )
                 _toastEvent.emit(if (isAr) "تم حذف التقرير" else "Report deleted")
             } else {
@@ -8386,9 +8420,13 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val result = repo.deleteResolvedReports(resolvedIds)
             if (result.isSuccess) {
+                val current = _developerConsoleState.value
                 val removedSet = resolvedIds.toSet()
-                _developerConsoleState.value = _developerConsoleState.value.copy(
-                    reports = _developerConsoleState.value.reports.filterNot { it.id in removedSet }
+                _developerConsoleState.value = current.copy(
+                    reports = current.reports.filterNot { it.id in removedSet },
+                    stats = current.stats.copy(
+                        resolvedErrorsCount = (current.stats.resolvedErrorsCount - removedSet.size.toLong()).coerceAtLeast(0L)
+                    )
                 )
                 _toastEvent.emit(
                     if (isAr) "تم مسح التقارير المحلولة" else "Cleared resolved reports"
@@ -8419,10 +8457,12 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val res = repo.updateDeveloperEmail(normalizedNew)
             if (res.isSuccess) {
+                val prevToken = _developerConsoleState.value.emailTransferSuccessToken
                 _developerConsoleState.value = DeveloperConsoleUiState(
                     isDeveloper = false,
                     developerEmail = "",
-                    isUpdatingEmail = false
+                    isUpdatingEmail = false,
+                    emailTransferSuccessToken = prevToken + 1
                 )
                 _toastEvent.emit(
                     if (isAr) "تم نقل صلاحية المطور إلى $normalizedNew ✓"

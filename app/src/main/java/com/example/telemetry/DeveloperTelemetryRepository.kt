@@ -60,13 +60,9 @@ class DeveloperTelemetryRepository(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: FirebaseFirestoreException) {
-            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                // Expected for every non-developer account.
-                null
-            } else {
-                null
-            }
+        } catch (_: FirebaseFirestoreException) {
+            // PERMISSION_DENIED is expected for every non-developer account.
+            null
         } catch (_: Exception) {
             null
         }
@@ -95,11 +91,24 @@ class DeveloperTelemetryRepository(
         }
     }
 
-    suspend fun registerUserPresence(appVersion: String): Result<Unit> {
+    suspend fun registerUserPresence(
+        appVersion: String,
+        context: Context? = null
+    ): Result<Unit> {
         val user = auth.currentUser ?: return Result.success(Unit)
         val uid = user.uid
         if (uid.isBlank()) return Result.success(Unit)
         val cleanVersion = ErrorSanitizer.sanitizeShortField(appVersion, ErrorSanitizer.MAX_VERSION_LEN, "1.0.0")
+        val prefs = context?.applicationContext?.getSharedPreferences(PRESENCE_PREFS_NAME, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (prefs != null) {
+            val lastUid = prefs.getString(KEY_LAST_UID, null)
+            val lastVer = prefs.getString(KEY_LAST_VERSION, null)
+            val lastAt = prefs.getLong(KEY_LAST_PING_MS, 0L)
+            if (lastUid == uid && lastVer == cleanVersion && now - lastAt in 0L until PRESENCE_THROTTLE_MS) {
+                return Result.success(Unit)
+            }
+        }
         val ref = appUsersCollection().document(uid)
         return try {
             val snap = ref.get(Source.SERVER).await()
@@ -120,6 +129,11 @@ class DeveloperTelemetryRepository(
                     )
                 ).await()
             }
+            prefs?.edit()
+                ?.putString(KEY_LAST_UID, uid)
+                ?.putString(KEY_LAST_VERSION, cleanVersion)
+                ?.putLong(KEY_LAST_PING_MS, now)
+                ?.apply()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -127,6 +141,14 @@ class DeveloperTelemetryRepository(
             handleFirestoreError(e, OperationType.WRITE, ref.path)
             Result.failure(e)
         }
+    }
+
+    companion object {
+        private const val PRESENCE_PREFS_NAME = "vaultix_dev_telemetry_presence"
+        private const val KEY_LAST_UID = "last_uid"
+        private const val KEY_LAST_VERSION = "last_version"
+        private const val KEY_LAST_PING_MS = "last_ping_ms"
+        private const val PRESENCE_THROTTLE_MS = 6L * 60L * 60L * 1000L
     }
 
     suspend fun submitErrorReport(report: QueuedErrorReport): Result<Unit> {
@@ -185,11 +207,25 @@ class DeveloperTelemetryRepository(
                 .get(AggregateSource.SERVER)
                 .await()
                 .count
+            val openErrors = errorReportsCollection()
+                .whereEqualTo("status", ErrorReportStatus.OPEN.wireValue)
+                .count()
+                .get(AggregateSource.SERVER)
+                .await()
+                .count
+            val resolvedErrors = errorReportsCollection()
+                .whereEqualTo("status", ErrorReportStatus.RESOLVED.wireValue)
+                .count()
+                .get(AggregateSource.SERVER)
+                .await()
+                .count
             Result.success(
                 DeveloperConsoleStats(
                     totalUsers = total,
                     activeUsers7d = active7d,
-                    newUsers7d = new7d
+                    newUsers7d = new7d,
+                    openErrorsCount = openErrors,
+                    resolvedErrorsCount = resolvedErrors
                 )
             )
         } catch (e: CancellationException) {

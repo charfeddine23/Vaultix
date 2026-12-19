@@ -1029,6 +1029,7 @@ fun SmsCleanBalanceTimelineRow(
     colors: LiquidGlassColors,
     failedStatusLabel: String? = null,
     failedStatusColor: Color = colors.adaptiveRose,
+    isAlreadyAdded: Boolean = false,
     onAddToFromLog: ((SmsBalanceSnapshot, Double?) -> Unit)? = null
 ) {
     var peekRaw by remember { mutableStateOf(false) }
@@ -1043,7 +1044,7 @@ fun SmsCleanBalanceTimelineRow(
         }
         else -> delta
     }
-    val canAddTo = onAddToFromLog != null && (
+    val canAddTo = !isAlreadyAdded && onAddToFromLog != null && (
         (snapshot.hasTransaction && snapshot.transactionAmount > 0.0) ||
             (effectiveDelta != null && abs(effectiveDelta) > 0.005)
         )
@@ -1141,6 +1142,23 @@ fun SmsCleanBalanceTimelineRow(
                             Text(
                                 text = failedStatusLabel,
                                 color = failedStatusColor,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else if (isAlreadyAdded) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(colors.adaptiveEmerald.copy(alpha = 0.15f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "مضافة ✓" else "Added ✓",
+                                color = colors.adaptiveEmerald,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
