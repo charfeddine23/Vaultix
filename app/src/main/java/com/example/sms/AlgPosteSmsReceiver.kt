@@ -18,6 +18,7 @@ import com.example.data.AppDatabase
 import com.example.data.ArchivedAlgPosteSmsEntity
 import com.example.data.PreferencesManager
 import com.example.ui.i18n.formatDzdAmount
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,7 +45,7 @@ class AlgPosteSmsReceiver : BroadcastReceiver() {
 
         val messages = try {
             Telephony.Sms.Intents.getMessagesFromIntent(intent)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             null
         } ?: return
 
@@ -131,7 +132,9 @@ class AlgPosteSmsReceiver : BroadcastReceiver() {
                             }
                         }
                     }
-                } catch (_: Throwable) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
                 } finally {
                     pendingResult.finish()
                 }
@@ -228,7 +231,9 @@ class AlgPosteSmsReceiver : BroadcastReceiver() {
                     } else {
                         emptyList()
                     }
-                } catch (_: Throwable) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
                     emptyList()
                 }
 
@@ -341,7 +346,9 @@ class AlgPosteSmsReceiver : BroadcastReceiver() {
                         isArabic = isAr
                     )
                 }
-            } catch (_: Throwable) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
             } finally {
                 pendingResult.finish()
             }
@@ -433,7 +440,7 @@ class AlgPosteSmsReceiver : BroadcastReceiver() {
                 .build()
 
             nm.notify(suggestion.id.hashCode(), notification)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
         }
     }
 
@@ -488,7 +495,7 @@ class AlgPosteSmsReceiver : BroadcastReceiver() {
                 .build()
 
             nm.notify(caughtTax.id.hashCode(), notification)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
         }
     }
 
@@ -537,7 +544,7 @@ class AlgPosteSmsReceiver : BroadcastReceiver() {
                 .build()
 
             nm.notify(failedEntry.id.hashCode(), notification)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
         }
     }
 }

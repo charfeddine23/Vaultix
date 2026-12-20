@@ -191,7 +191,7 @@ fun AccessPermissionsScreen(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
         }
     }
 
@@ -519,7 +519,7 @@ fun AccessPermissionsScreen(
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
                             )
-                        } catch (_: Throwable) {
+                        } catch (_: Exception) {
                             openAppSystemSettings()
                         }
                     }

@@ -701,7 +701,7 @@ object HubVaultCodec {
                 ?.filter { it.label.isNotBlank() && it.secretValue.isNotBlank() }
                 ?: emptyList()
             sortVaultKeys(filtered)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
@@ -709,7 +709,7 @@ object HubVaultCodec {
     fun encodeVaultKeys(list: List<VaultKeyEntry>): String {
         return try {
             vaultKeysAdapter.toJson(sortVaultKeys(list))
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             "[]"
         }
     }
@@ -754,7 +754,7 @@ object HubVaultCodec {
                 }
             }
             sortCcpAccounts(normalized)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
@@ -762,7 +762,7 @@ object HubVaultCodec {
     fun encodeCcpAccounts(list: List<CcpAccountEntry>): String {
         return try {
             ccpAccountsAdapter.toJson(sortCcpAccounts(list))
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             "[]"
         }
     }

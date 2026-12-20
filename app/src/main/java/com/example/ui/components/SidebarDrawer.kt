@@ -3,11 +3,12 @@ package com.example.ui.components
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -255,17 +256,14 @@ fun SidebarDrawer(
                 val forward = drawerSettingsRouteDepth(targetState) >= drawerSettingsRouteDepth(initialState)
                 val dir = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
                 if (reduceMotion) {
-                    fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+                    EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    val slideIn = slideInHorizontally(tween(240)) { fullWidth ->
+                    val slideIn = slideInHorizontally(tween(150, delayMillis = 65)) { fullWidth ->
                         val sign = if (forward) 1 else -1
-                        sign * dir * (fullWidth / 3)
-                    } + fadeIn(tween(200))
-                    val slideOut = slideOutHorizontally(tween(220)) { fullWidth ->
-                        val sign = if (forward) -1 else 1
-                        sign * dir * (fullWidth / 4)
-                    } + fadeOut(tween(160))
-                    slideIn togetherWith slideOut
+                        sign * dir * (fullWidth / 8)
+                    } + fadeIn(tween(130, delayMillis = 65))
+                    val exitOut = fadeOut(tween(65))
+                    slideIn togetherWith exitOut
                 }
             },
             label = "drawer_settings_page_transition"
@@ -490,6 +488,19 @@ fun SidebarDrawer(
                     onClick = { onOpenSettingsSubPage("settings_account") }
                 )
 
+                // Developer-only button (server-verified via Firestore rules)
+                if (isDeveloper) {
+                    DrawerCategoryButton(
+                        icon = Icons.Default.BugReport,
+                        title = "The Developer Console",
+                        iconTint = colors.adaptiveEmerald,
+                        isSelected = selectedRoute == "settings_developer_console",
+                        badgeText = "DEV",
+                        testTag = "settings_category_developer_console",
+                        onClick = { onOpenSettingsSubPage("settings_developer_console") }
+                    )
+                }
+
                 // Button 2: Authorisation
                 DrawerCategoryButton(
                     icon = Icons.Default.AdminPanelSettings,
@@ -530,19 +541,6 @@ fun SidebarDrawer(
                     testTag = "settings_category_language",
                     onClick = { onOpenSettingsSubPage("settings_language") }
                 )
-
-                // Developer-only button (server-verified via Firestore rules)
-                if (isDeveloper) {
-                    DrawerCategoryButton(
-                        icon = Icons.Default.BugReport,
-                        title = "The Developer Console",
-                        iconTint = colors.adaptiveEmerald,
-                        isSelected = selectedRoute == "settings_developer_console",
-                        badgeText = "DEV",
-                        testTag = "settings_category_developer_console",
-                        onClick = { onOpenSettingsSubPage("settings_developer_console") }
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))

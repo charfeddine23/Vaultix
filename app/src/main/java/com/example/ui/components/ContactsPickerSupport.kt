@@ -146,7 +146,7 @@ fun rememberContactPickerFlow(
     fun launchSystemContactPickerWithFallback() {
         try {
             contactPickerLauncher.launch(null)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             if (hasReadContactsPermission(context)) {
                 showInAppContactsPicker = true
             } else {
@@ -467,7 +467,7 @@ fun openAppContactsPermissionSettings(context: Context) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
     }
 }
 
@@ -481,7 +481,7 @@ fun resolvePickedContactSafely(context: Context, uri: Uri): Triple<String, Strin
     val resolver = context.contentResolver
     val lookupUri = try {
         ContactsContract.Contacts.lookupContact(resolver, uri) ?: uri
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
         uri
     }
 
@@ -534,7 +534,7 @@ fun resolvePickedContactSafely(context: Context, uri: Uri): Triple<String, Strin
                     }
                 }
             }
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
         }
     }
 
@@ -564,7 +564,7 @@ fun resolvePickedContactSafely(context: Context, uri: Uri): Triple<String, Strin
                         }
                     }
                 }
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
             }
         }
         if (resolvedName.isBlank()) {
@@ -583,7 +583,7 @@ fun resolvePickedContactSafely(context: Context, uri: Uri): Triple<String, Strin
                         }
                     }
                 }
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
             }
         }
     }
@@ -640,7 +640,7 @@ fun loadDeviceContactsList(context: Context): List<DeviceContactItem> {
                 }
             }
         }
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
     }
 
     val seenContactIds = itemsMap.values.map { it.id }.toSet()
@@ -680,7 +680,7 @@ fun loadDeviceContactsList(context: Context): List<DeviceContactItem> {
                 )
             }
         }
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
     }
 
     return itemsMap.values.sortedBy { it.displayName.lowercase() }

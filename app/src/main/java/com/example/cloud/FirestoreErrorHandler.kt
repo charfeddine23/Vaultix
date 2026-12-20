@@ -33,7 +33,6 @@ fun handleFirestoreError(
             put("operationType", operationType.value)
             put("code", code)
         }.toString()
-        Log.e("FirestoreError", "Firestore Error: $summary")
         return summary
     }
 

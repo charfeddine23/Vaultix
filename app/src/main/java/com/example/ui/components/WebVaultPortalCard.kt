@@ -458,9 +458,9 @@ private fun EditWebPortalUrlDialog(
                                 )
                             )
 
-                            if (!errorText.isNullOrBlank()) {
+                            errorText?.takeIf { it.isNotBlank() }?.let { message ->
                                 Text(
-                                    text = errorText!!,
+                                    text = message,
                                     color = opaqueColors.adaptiveRose,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium

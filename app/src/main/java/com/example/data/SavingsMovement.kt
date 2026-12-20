@@ -48,7 +48,7 @@ object SavingsHistoryCodec {
                 )
             }
             result.sortedByDescending { it.timestampMillis }
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             emptyList()
         }
     }

@@ -343,7 +343,7 @@ object BinanceCryptoCodec {
                     )
                 }
                 ?: emptyList()
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
@@ -366,7 +366,7 @@ object BinanceCryptoCodec {
                     )
                 }
             holdingsAdapter.toJson(cleaned)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             "[]"
         }
     }
@@ -378,7 +378,7 @@ object BinanceCryptoCodec {
                 ?.filter { it.symbol.isNotBlank() && it.priceUsd > 0.0 }
                 ?.associateBy { it.symbol.uppercase(Locale.US) }
                 ?: emptyMap()
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             emptyMap()
         }
     }
@@ -386,7 +386,7 @@ object BinanceCryptoCodec {
     fun encodePrices(map: Map<String, CryptoMarketPriceEntry>): String {
         return try {
             pricesAdapter.toJson(map.values.toList())
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             "[]"
         }
     }

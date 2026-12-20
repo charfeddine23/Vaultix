@@ -307,7 +307,7 @@ fun LockScreen(
 
                 AnimatedContent(
                     targetState = promptMessage,
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                    transitionSpec = { fadeIn(tween(120, delayMillis = 60)) togetherWith fadeOut(tween(60)) },
                     label = "lock_prompt_msg"
                 ) { msg ->
                     Text(

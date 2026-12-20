@@ -19,6 +19,7 @@ import com.example.notification.DebtReminderScheduler.EXTRA_IS_OWED_BY_ME
 import com.example.notification.DebtReminderScheduler.EXTRA_PERSON_NAME
 import com.example.notification.DebtReminderScheduler.EXTRA_REMAINING_AMOUNT
 import com.example.ui.i18n.formatDzdAmount
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,8 +91,10 @@ class DebtReminderReceiver : BroadcastReceiver() {
                 }
 
                 postNotification(context, debtId, personName, remainingAmount, isOwedByMe)
-            } catch (t: Throwable) {
-                if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Error handling debt reminder broadcast", t)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Error handling debt reminder broadcast", e)
             } finally {
                 runCatching { pendingResult.finish() }
             }

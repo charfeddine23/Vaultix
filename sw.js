@@ -1,4 +1,4 @@
-const CACHE_NAME = "vaultix-web-v3";
+const CACHE_NAME = "vaultix-web-v4";
 const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon-vaultix.svg"];
 
 self.addEventListener("install", (event) => {
@@ -23,31 +23,21 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (req.mode === "navigate" || url.pathname === "/" || url.pathname === "/index.html") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match("/index.html"))
-    );
-    return;
-  }
-
+  // Network-first for both navigation and same-origin static assets to prevent stale UI overlap
   event.respondWith(
-    caches.match(req).then((cached) =>
-      cached ||
-      fetch(req).then((res) => {
+    fetch(req, { cache: "no-cache" })
+      .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
         }
         return res;
       })
-    )
+      .catch(() =>
+        caches.match(req).then((cached) =>
+          cached ||
+          (req.mode === "navigate" ? caches.match("/index.html") : undefined)
+        )
+      )
   );
 });

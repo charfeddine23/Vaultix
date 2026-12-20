@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import com.example.data.AppDatabase
 import com.example.update.AppUpdateManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -24,8 +25,8 @@ class DebtBootReceiver : BroadcastReceiver() {
             if (com.example.BuildConfig.DEBUG) Log.d(TAG, "Boot or package update detected ($action). Rescheduling debt reminders & cleaning updates.")
             try {
                 DebtReminderScheduler.createNotificationChannel(context)
-            } catch (t: Throwable) {
-                if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Failed creating notification channel", t)
+            } catch (e: Exception) {
+                if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Failed creating notification channel", e)
             }
 
             val pendingResult = goAsync()
@@ -51,12 +52,14 @@ class DebtBootReceiver : BroadcastReceiver() {
                             }
                         }
                     }
-                } catch (t: Throwable) {
-                    if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Error handling boot/package-replace broadcast", t)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (com.example.BuildConfig.DEBUG) Log.e(TAG, "Error handling boot/package-replace broadcast", e)
                 } finally {
                     try {
                         pendingResult.finish()
-                    } catch (_: Throwable) {
+                    } catch (_: Exception) {
                     }
                 }
             }

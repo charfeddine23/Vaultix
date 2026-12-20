@@ -251,17 +251,6 @@ fun WebVersionScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = if (isArabic) {
-                                    "تشفير AES-256-GCM لفتح نسخة الويب ومزامنتها"
-                                } else {
-                                    "AES-256-GCM lock synced with your Web vault"
-                                },
-                                color = colors.textMuted,
-                                fontSize = 11.5.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         if (isCheckingPinStatus) {

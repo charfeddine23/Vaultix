@@ -159,7 +159,8 @@
       0%, 100% { box-shadow: 0 22px 54px color-mix(in srgb, var(--secondary) 36%, transparent); }
       50% { box-shadow: 0 26px 66px color-mix(in srgb, var(--primary) 42%, transparent); }
     }
-    .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
+    .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after,
+    .theme-switching *, .theme-switching *::before, .theme-switching *::after {
       animation: none !important;
       transition: none !important;
     }
@@ -430,10 +431,10 @@
       display: flex;
       flex-direction: column;
       gap: var(--density-gap);
-      animation: stageEnter 0.28s var(--ease-spring) both;
+      animation: stageEnter 0.16s var(--ease-spring) both;
     }
     @keyframes stageEnter {
-      from { opacity: 0; transform: translateY(10px); }
+      from { opacity: 0; transform: translateY(4px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
@@ -2799,6 +2800,7 @@
       htmlEl.lang = isAr ? "ar" : "en";
       htmlEl.dir = isAr ? "rtl" : "ltr";
 
+      body.classList.add("theme-switching");
       body.classList.toggle("light-mode", !isDark);
       body.classList.toggle("amoled-mode", Boolean(isDark && S.primary.amoledBlackEnabled));
       body.classList.toggle("reduce-motion", Boolean(S.primary.reduceMotionEnabled || S.primary.powerSavingModeEnabled));
@@ -2806,6 +2808,13 @@
       body.classList.toggle("shield-active", Boolean(S.primary.screenshotProtectionEnabled));
       body.classList.toggle("no-tnum", !S.primary.tabularNumbersEnabled);
       body.classList.toggle("lg-lab-active", Boolean(S.primary.liquidGlassLabEnabled && !S.primary.powerSavingModeEnabled));
+      if (window.__themeSwitchRaf) cancelAnimationFrame(window.__themeSwitchRaf);
+      window.__themeSwitchRaf = requestAnimationFrame(() => {
+        window.__themeSwitchRaf = requestAnimationFrame(() => {
+          body.classList.remove("theme-switching");
+          window.__themeSwitchRaf = 0;
+        });
+      });
 
       const cornerMap = { SHARP: "10px", MEDIUM: "16px", ROUNDED: "22px", PILL: "28px" };
       const radiusCard = S.primary.liquidGlassLabEnabled
@@ -4930,17 +4939,13 @@
 
       const prefItems = [
         { r: "settings_account", icon: "user", label: tr("Account & Backup", "الحساب والنسخ الاحتياطي") },
+        ...(S.isDeveloper ? [{ r: "settings_developer_console", icon: "shield", label: tr("The Developer Console", "The Developer Console") }] : []),
         { r: "settings_authorisation", icon: "shield", label: tr("Permissions", "الأذونات والقدرات") },
         { r: "settings_appearance", icon: "palette", label: tr("Appearance", "المظهر والواجهة") },
-        { r: "theme_engine", icon: "sparkles", label: tr("Theme Engine (33)", "محرك السمات (33)") },
-        { r: "liquid_glass_demo", icon: "droplet", label: tr("Liquid Glass Lab", "مختبر الزجاج السائل") },
         { r: "settings_security", icon: "lock", label: tr("Security & PIN", "الأمان والقفل") },
         { r: "settings_language", icon: "globe", label: tr("Language (EN/AR)", "اللغة") },
         { r: "settings_developer", icon: "settings", label: tr("Developer", "المطور") }
       ];
-      if (S.isDeveloper) {
-        prefItems.push({ r: "settings_developer_console", icon: "shield", label: tr("The Developer Console", "The Developer Console") });
-      }
 
       el.innerHTML = `
         <div class="drawer-profile-card" data-nav="settings_account">
@@ -5010,8 +5015,7 @@
           { r: "cards_hub", icon: "credit-card", label: tr("Cards", "البطاقات") },
           { r: "keys", icon: "key", label: tr("Keys", "المفاتيح") },
           { r: "ccps", icon: "mail", label: tr("CCP", "البريدية") },
-          { r: "square", icon: "repeat", label: tr("Square", "السكوار") },
-          { r: "insights", icon: "piggy-bank", label: tr("Save", "ادخار") }
+          { r: "square", icon: "repeat", label: tr("Square", "السكوار") }
         ];
         dock.innerHTML = items.map((it) => `
           <button class="dock-btn ${S.route === it.r ? "active" : ""}" data-nav="${it.r}">
@@ -6127,7 +6131,7 @@
       }).join("") : `
         <div class="glass-card" style="text-align:center;padding:34px;color:var(--text-muted);display:flex;flex-direction:column;align-items:center;gap:10px;">
           <div class="kpi-ic" style="width:46px;height:46px;border-radius:15px;background:var(--glass-surface);color:var(--primary);">${svgIcon("key", 22)}</div>
-          <div>${tr("No keys saved yet. Tap + Add Key.", "لا توجد مفاتيح محفوظة بعد.")}</div>
+          <div>${tr("No keys saved yet. Tap + to add one.", "لا توجد مفاتيح محفوظة بعد.")}</div>
         </div>
       `;
     }
@@ -6141,7 +6145,6 @@
               <div style="font-family:var(--font-display);font-size:24px;font-weight:800;margin-top:4px;">${tr("Keys Vault", "خزينة المفاتيح")}</div>
               <div style="font-size:12px;opacity:.86;margin-top:4px;">${S.vaultKeys.length} ${tr("entries encrypted with AES-256-GCM", "حسابات مشفرة بـ AES-256-GCM")}</div>
             </div>
-            <button class="btn btn-glass" data-action="open-modal" data-modal="key">${svgIcon("plus", 15)} <span>${tr("Add Key", "إضافة مفتاح")}</span></button>
           </div>
 
           <div class="glass-card col-gap" style="gap:10px;">
@@ -6228,7 +6231,6 @@
               <div style="font-family:var(--font-display);font-size:24px;font-weight:800;margin-top:4px;">${tr("CCP's Vault", "خزينة الحسابات البريدية")}</div>
               <div style="font-size:12px;opacity:.86;margin-top:4px;">${S.ccpAccounts.length} ${tr("Algerian Postal / RIP Accounts", "حسابات CCP / RIP")}</div>
             </div>
-            <button class="btn btn-glass" data-action="open-modal" data-modal="ccp">${svgIcon("plus", 15)} <span>${tr("Add CCP", "إضافة CCP")}</span></button>
           </div>
 
           <div class="glass-card">
@@ -8998,7 +9000,7 @@
       applyTheme();
       initFirebase();
       if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.register("/sw.js").catch(() => {});
+        navigator.serviceWorker.register("/sw.js?v=4", { updateViaCache: "none" }).catch(() => {});
       }
       let scrollSaveTimer = null;
       window.addEventListener("scroll", () => {
