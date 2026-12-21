@@ -790,6 +790,28 @@ fun VaultixViewModel.deleteSavingsMovement(entryId: String) {
     }
 }
 
+fun VaultixViewModel.resetReservedSavings() {
+    val isAr = settings.value.language == "ar"
+    val previousWallet = settings.value.savingsWalletBalance
+    val previousExternal = settings.value.savingsExternalBalance.coerceAtLeast(0.0)
+    if (previousWallet <= 0.0 && previousExternal <= 0.0 && settings.value.savingsHistoryJson.trim() in setOf("", "[]")) {
+        return
+    }
+    prefsManager.updateSettings(commitSync = true) { current ->
+        current.copy(
+            savingsWalletBalance = 0.0,
+            savingsExternalBalance = 0.0,
+            savingsHistoryJson = "[]"
+        )
+    }
+    viewModelScope.launch {
+        _toastEvent.emit(
+            if (isAr) "تم تصفير إجمالي الرصيد المدّخر بنجاح ✓"
+            else "Total Reserved Savings reset to 0 ✓"
+        )
+    }
+}
+
 // Keep vault aliases for dashboard compatibility
 fun VaultixViewModel.lockToVault(amount: Double) = transferToSavings(amount)
 fun VaultixViewModel.unlockFromVault(amount: Double) = withdrawFromSavings(amount)

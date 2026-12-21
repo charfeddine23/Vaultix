@@ -65,6 +65,7 @@ fun FinancialInsightsScreen(
     onSpendFromSavings: (Double, String, String, String) -> Unit = { _, _, _, _ -> },
     onSetSavingsGoal: (Double) -> Unit = {},
     onDeleteSavingsEntry: (String) -> Unit = {},
+    onResetSavings: () -> Unit = {},
     onToggleIncludeAssets: (Boolean) -> Unit = {},
     onOpenAssetsScreen: () -> Unit = {},
     onSyncEverythingOnEnter: () -> Unit = {},
@@ -132,7 +133,9 @@ fun FinancialInsightsScreen(
                             goldValueDzd = goldSummary.totalValueDzdParallel,
                             cryptoValueDzd = cryptoDzdApprox,
                             includeAssetsInTotal = userSettings.includeAssetsInSavingsTotal,
-                            onToggleIncludeAssets = onToggleIncludeAssets
+                            onToggleIncludeAssets = onToggleIncludeAssets,
+                            canResetSavings = summary.savingsBalance > 0.0 || userSettings.savingsExternalBalance > 0.0,
+                            onResetSavings = onResetSavings
                         )
                     }
 
@@ -206,7 +209,9 @@ fun FinancialInsightsScreen(
                         goldValueDzd = goldSummary.totalValueDzdParallel,
                         cryptoValueDzd = cryptoDzdApprox,
                         includeAssetsInTotal = userSettings.includeAssetsInSavingsTotal,
-                        onToggleIncludeAssets = onToggleIncludeAssets
+                        onToggleIncludeAssets = onToggleIncludeAssets,
+                        canResetSavings = summary.savingsBalance > 0.0 || userSettings.savingsExternalBalance > 0.0,
+                        onResetSavings = onResetSavings
                     )
                 }
 

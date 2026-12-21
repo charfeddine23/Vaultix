@@ -49,9 +49,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -59,6 +61,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -125,9 +128,12 @@ fun SovereignSavingsHeroCard(
     cryptoValueDzd: Double = 0.0,
     includeAssetsInTotal: Boolean = false,
     onToggleIncludeAssets: (Boolean) -> Unit = {},
+    canResetSavings: Boolean = savingsBalance > 0.0,
+    onResetSavings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = LiquidGlassTheme.colors
+    var showResetConfirm by remember { mutableStateOf(false) }
     val strings = AppStrings.current
     val dimens = LocalAdaptiveDimens.current
     val typo = LocalAdaptiveTypography.current
@@ -314,17 +320,61 @@ fun SovereignSavingsHeroCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Hero Monetary Figure
-                Text(
-                    text = isolateLtr(formatDzd(animatedSavingsValue.toDouble(), strings.currencyCode, isStealth)),
-                    color = Color.White,
-                    fontFamily = font,
-                    fontSize = typo.hero,
-                    fontWeight = FontWeight.ExtraBold,
-                    style = tnumStyle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                // Hero Monetary Figure + Reset Pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = isolateLtr(formatDzd(animatedSavingsValue.toDouble(), strings.currencyCode, isStealth)),
+                        color = Color.White,
+                        fontFamily = font,
+                        fontSize = typo.hero,
+                        fontWeight = FontWeight.ExtraBold,
+                        style = tnumStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (canResetSavings) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .defaultMinSize(minHeight = 36.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF43F5E).copy(alpha = 0.24f))
+                                .border(
+                                    width = 1.dp,
+                                    color = Color(0xFFFDA4AF).copy(alpha = 0.55f),
+                                    shape = CircleShape
+                                )
+                                .clickable { showResetConfirm = true }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("reset_savings_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.RestartAlt,
+                                    contentDescription = if (isArabic) "تصفير الادخار" else "Reset savings",
+                                    tint = Color(0xFFFECDD3),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isArabic) "تصفير" else "Reset",
+                                    color = Color(0xFFFFE4E6),
+                                    fontFamily = font,
+                                    fontSize = typo.caption,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // Airy Hairline Breakdown when Assets are Combined (no cluttered inner boxes)
                 AnimatedVisibility(visible = includeAssetsInTotal) {
@@ -527,6 +577,54 @@ fun SovereignSavingsHeroCard(
                 }
             }
         }
+    }
+
+    if (showResetConfirm) {
+        val formattedTotal = isolateLtr(formatDzd(savingsBalance, strings.currencyCode, false))
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            containerColor = colors.bgStart,
+            title = {
+                Text(
+                    text = if (isArabic) "تصفير إجمالي الرصيد المدّخر؟" else "Reset Total Reserved Savings?",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (isArabic) {
+                        "سيتم تصفير إجمالي الرصيد المدّخر ($formattedTotal) ومسح سجل حركات الادخار. ستعود المبالغ المحولة من المحفظة إلى الرصيد المتاح دون التأثير على الذهب أو الكريبتو."
+                    } else {
+                        "This will reset Total Reserved Savings ($formattedTotal) to 0 and clear the savings ledger history. Wallet-funded savings will return to your available balance. Gold & Crypto assets are unaffected."
+                    },
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetConfirm = false
+                        onResetSavings()
+                    },
+                    modifier = Modifier.testTag("confirm_reset_savings_button")
+                ) {
+                    Text(
+                        text = if (isArabic) "تصفير" else "Reset",
+                        color = colors.errorColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text(
+                        text = if (isArabic) "إلغاء" else "Cancel",
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        )
     }
 }
 

@@ -5775,6 +5775,9 @@
               <button class="btn btn-sm btn-glass" style="background:rgba(245,158,11,0.28);" data-action="open-modal" data-modal="savings" data-mode="WITHDRAW">${svgIcon(S.primary.language === "ar" ? "arrow-right" : "arrow-left", 14)} ${tr("Withdraw", "سحب")}</button>
               <button class="btn btn-sm btn-glass" style="background:rgba(244,63,94,0.28);" data-action="open-modal" data-modal="savings" data-mode="SPEND">${svgIcon("coins", 14)} ${tr("Spend", "صرف")}</button>
               <button class="btn btn-sm btn-glass" data-action="open-modal" data-modal="goal">${svgIcon("target", 14)} ${tr("Set Goal", "تحديد هدف")}</button>
+              ${(Number(sum.savingsWallet || 0) > 0 || Number(S.primary.savingsExternalBalance || 0) > 0) ? `
+                <button class="btn btn-sm btn-glass" style="background:rgba(244,63,94,0.24);border-color:rgba(253,164,175,0.55);color:#ffe4e6;" data-action="reset-savings">${svgIcon("refresh", 14)} ${tr("Reset", "تصفير")}</button>
+              ` : ""}
             </div>
           </div>
 
@@ -7901,6 +7904,27 @@
           );
           render();
         });
+        return;
+      }
+      if (act === "reset-savings") {
+        const currentTotal = Number(S.primary.savingsWalletBalance || 0);
+        const fmtTotal = fmtDzd(currentTotal);
+        openConfirmModal(
+          tr("Reset Total Reserved Savings?", "تصفير إجمالي الرصيد المدّخر؟"),
+          tr(
+            `This will reset Total Reserved Savings (${fmtTotal}) to 0 and clear the savings ledger history. Wallet-funded savings will return to your available balance. Gold & Crypto assets are unaffected.`,
+            `سيتم تصفير إجمالي الرصيد المدّخر (${fmtTotal}) ومسح سجل حركات الادخار. ستعود المبالغ المحولة من المحفظة إلى الرصيد المتاح دون التأثير على الذهب أو الكريبتو.`
+          ),
+          async () => {
+            S.primary.savingsWalletBalance = 0;
+            S.primary.savingsExternalBalance = 0;
+            S.savingsHistory = [];
+            S.primary.savingsHistoryJson = "[]";
+            await pushPrimarySettings();
+            showToast(tr("Total Reserved Savings reset to 0 ✓", "تم تصفير إجمالي الرصيد المدّخر بنجاح ✓"));
+            render();
+          }
+        );
         return;
       }
       if (act === "toggle-sms-archive-all") {
