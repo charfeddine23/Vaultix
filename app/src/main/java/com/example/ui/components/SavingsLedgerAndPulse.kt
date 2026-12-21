@@ -234,7 +234,7 @@ fun SavingsActivityLedgerCard(
     }
 
     val displayedEntries = remember(entries, showAll) {
-        if (showAll) entries.take(20) else entries.take(4)
+        if (showAll) entries else entries.take(4)
     }
 
     val dateFormatter = remember(isArabic) {

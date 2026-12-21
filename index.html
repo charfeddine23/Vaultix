@@ -3171,7 +3171,10 @@
         savingsWalletBalance: Math.max(0, Number(p.savingsWalletBalance || 0)),
         savingsExternalBalance: Math.max(0, Number(p.savingsExternalBalance || 0)),
         savingsGoalAmount: Math.max(0, Number(p.savingsGoalAmount || 0)),
-        savingsHistoryJson: String(p.savingsHistoryJson || "[]").slice(0, 199000),
+        savingsHistoryJson: (() => {
+          const parsed = safeJsonParse(p.savingsHistoryJson, []);
+          return JSON.stringify(Array.isArray(parsed) ? parsed.slice(0, 40) : []);
+        })(),
         includeAssetsInSavingsTotal: Boolean(p.includeAssetsInSavingsTotal),
         goldAssetHoldingsJson: String(S.assets.goldAssetHoldingsJson || p.goldAssetHoldingsJson || "[]").slice(0, 99000),
         binanceHoldingsJson: String(S.assets.binanceHoldingsJson || p.binanceHoldingsJson || "[]").slice(0, 99000),
@@ -7803,8 +7806,31 @@
           if (idx >= 0) {
             const removed = S.transactions.splice(idx, 1)[0];
             if (removed.paidFromSavings) {
-              S.primary.savingsWalletBalance = Number(S.primary.savingsWalletBalance || 0) + Number(removed.amount || 0);
-              await pushPrimarySettings();
+              const rAmt = Number(removed.amount || 0);
+              if (Number.isFinite(rAmt) && rAmt > 0) {
+                S.primary.savingsWalletBalance = Number(S.primary.savingsWalletBalance || 0) + rAmt;
+                const refundTitle = tr(
+                  `Refunded Deleted Expense: ${removed.title || ""}`.slice(0, 80),
+                  `استرجاع مصروف ملغى: ${removed.title || ""}`.slice(0, 80)
+                );
+                if (!Array.isArray(S.savingsHistory)) S.savingsHistory = [];
+                S.savingsHistory.unshift({
+                  id: uidGen(),
+                  type: "DEPOSIT",
+                  amount: rAmt,
+                  title: refundTitle,
+                  note: removed.note || "",
+                  fromExternal: false,
+                  dateMillis: Date.now()
+                });
+                S.savingsHistory = S.savingsHistory.slice(0, 40);
+                S.primary.savingsHistoryJson = JSON.stringify(S.savingsHistory);
+                await pushPrimarySettings();
+                showToast(tr(
+                  `Deleted expense and refunded ${fmtDzd(rAmt)} to Savings Wallet ✓`,
+                  `تم حذف المصروف وإرجاع ${fmtDzd(rAmt)} إلى محفظة الادخار ✓`
+                ));
+              }
             }
             await deleteTransactionDoc(removed.id);
             render();
@@ -8643,22 +8669,42 @@
         render();
       } else if (id === "modalSavingsForm") {
         const mode = e.target.dataset.mode;
-        const amt = Number(document.getElementById("msvAmt").value || 0);
+        const rawAmt = Number(document.getElementById("msvAmt").value || 0);
         const note = document.getElementById("msvNote").value.trim();
         const fromExternal = mode === "DEPOSIT" && document.getElementById("msvSource")?.value === "EXTERNAL";
-        if (amt > 0) {
+        if (Number.isFinite(rawAmt) && rawAmt > 0) {
+          const currentSavings = Math.max(0, Number(S.primary.savingsWalletBalance || 0));
+          let effectiveAmt = rawAmt;
+          if (mode === "SPEND" && rawAmt > currentSavings) {
+            showToast(tr(
+              `Insufficient savings wallet balance (${fmtDzd(currentSavings)})`,
+              `رصيد محفظة الادخار غير كافٍ (${fmtDzd(currentSavings)})`
+            ));
+            return;
+          }
+          if (mode === "WITHDRAW") {
+            effectiveAmt = Math.min(rawAmt, currentSavings);
+            if (effectiveAmt <= 0) {
+              showToast(tr(
+                `Insufficient savings wallet balance (${fmtDzd(currentSavings)})`,
+                `رصيد محفظة الادخار غير كافٍ (${fmtDzd(currentSavings)})`
+              ));
+              return;
+            }
+          }
           if (mode === "DEPOSIT") {
-            S.primary.savingsWalletBalance = Number(S.primary.savingsWalletBalance || 0) + amt;
+            S.primary.savingsWalletBalance = currentSavings + effectiveAmt;
             if (fromExternal) {
-              S.primary.savingsExternalBalance = Math.max(0, Number(S.primary.savingsExternalBalance || 0)) + amt;
+              S.primary.savingsExternalBalance = Math.max(0, Number(S.primary.savingsExternalBalance || 0)) + effectiveAmt;
             }
           } else {
-            S.primary.savingsWalletBalance = Math.max(0, Number(S.primary.savingsWalletBalance || 0) - amt);
+            S.primary.savingsWalletBalance = Math.max(0, currentSavings - effectiveAmt);
           }
+          if (!Array.isArray(S.savingsHistory)) S.savingsHistory = [];
           S.savingsHistory.unshift({
             id: uidGen(),
             type: mode,
-            amount: amt,
+            amount: effectiveAmt,
             title: mode === "DEPOSIT"
               ? (fromExternal ? tr("External Deposit to Savings", "إيداع خارجي للادخار") : tr("Deposit to Savings", "إيداع للادخار"))
               : mode === "WITHDRAW"
@@ -8668,9 +8714,10 @@
             fromExternal,
             dateMillis: Date.now()
           });
+          S.savingsHistory = S.savingsHistory.slice(0, 40);
           S.primary.savingsHistoryJson = JSON.stringify(S.savingsHistory);
           if (mode === "SPEND") {
-            const tx = { id: docIdForTx(nextNumericRecordId()), type: "EXPENSE", amount: amt, category: "savings_expense", title: note || tr("Spent from Savings", "صرف من الادخار"), note: "", dateMillis: Date.now(), salaryCredit: false, paidFromSavings: true };
+            const tx = { id: docIdForTx(nextNumericRecordId()), type: "EXPENSE", amount: effectiveAmt, category: "savings_expense", title: note || tr("Spent from Savings", "صرف من الادخار"), note: "", dateMillis: Date.now(), salaryCredit: false, paidFromSavings: true };
             S.transactions.unshift(tx);
             await pushTransactionDoc(tx);
           }

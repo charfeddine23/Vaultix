@@ -612,22 +612,22 @@ object CloudPendingSyncCache {
             } else {
                 maxOf(cloud.lastBackupTimestamp, localPending.lastBackupTimestamp)
             },
-            savingsWalletBalance = if ("savingsWalletBalance" in dirtyFields || (cloud.savingsWalletBalance == 0.0 && localPending.savingsWalletBalance > 0.0)) {
+            savingsWalletBalance = if ("savingsWalletBalance" in dirtyFields) {
                 localPending.savingsWalletBalance
             } else {
                 cloud.savingsWalletBalance
             },
-            savingsExternalBalance = if ("savingsExternalBalance" in dirtyFields || (cloud.savingsExternalBalance == 0.0 && localPending.savingsExternalBalance > 0.0)) {
+            savingsExternalBalance = if ("savingsExternalBalance" in dirtyFields) {
                 localPending.savingsExternalBalance
             } else {
                 cloud.savingsExternalBalance
             },
-            savingsGoalAmount = if ("savingsGoalAmount" in dirtyFields || (cloud.savingsGoalAmount == 0.0 && localPending.savingsGoalAmount > 0.0)) {
+            savingsGoalAmount = if ("savingsGoalAmount" in dirtyFields) {
                 localPending.savingsGoalAmount
             } else {
                 cloud.savingsGoalAmount
             },
-            savingsHistoryJson = if ("savingsHistoryJson" in dirtyFields || (cloud.savingsHistoryJson == "[]" && localPending.savingsHistoryJson != "[]")) {
+            savingsHistoryJson = if ("savingsHistoryJson" in dirtyFields) {
                 localPending.savingsHistoryJson
             } else {
                 cloud.savingsHistoryJson
@@ -637,12 +637,12 @@ object CloudPendingSyncCache {
             } else {
                 cloud.includeAssetsInSavingsTotal
             },
-            goldAssetHoldingsJson = if ("goldAssetHoldingsJson" in dirtyFields || (cloud.goldAssetHoldingsJson == "[]" && localPending.goldAssetHoldingsJson != "[]")) {
+            goldAssetHoldingsJson = if ("goldAssetHoldingsJson" in dirtyFields) {
                 localPending.goldAssetHoldingsJson
             } else {
                 cloud.goldAssetHoldingsJson
             },
-            binanceHoldingsJson = if ("binanceHoldingsJson" in dirtyFields || (cloud.binanceHoldingsJson == "[]" && localPending.binanceHoldingsJson != "[]")) {
+            binanceHoldingsJson = if ("binanceHoldingsJson" in dirtyFields) {
                 localPending.binanceHoldingsJson
             } else {
                 cloud.binanceHoldingsJson

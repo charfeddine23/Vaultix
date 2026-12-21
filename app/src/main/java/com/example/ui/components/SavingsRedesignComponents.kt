@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -65,7 +66,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -166,11 +169,24 @@ fun SovereignSavingsHeroCard(
         savingsBalance.coerceAtLeast(0.0)
     }
 
-    val animatedSavingsValue by animateFloatAsState(
-        targetValue = heroTargetValue.toFloat(),
-        animationSpec = spring(stiffness = 260f, dampingRatio = 0.88f),
-        label = "animated_savings"
-    )
+    var animStartValue by remember { mutableDoubleStateOf(heroTargetValue) }
+    var animEndValue by remember { mutableDoubleStateOf(heroTargetValue) }
+    val animProgress = remember { Animatable(1f) }
+    LaunchedEffect(heroTargetValue) {
+        val currentDisplayed = animStartValue + (animEndValue - animStartValue) * animProgress.value.toDouble()
+        animStartValue = currentDisplayed
+        animEndValue = heroTargetValue
+        animProgress.snapTo(0f)
+        animProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(stiffness = 260f, dampingRatio = 0.88f)
+        )
+    }
+    val animatedSavingsValue = if (animProgress.value >= 1f) {
+        heroTargetValue
+    } else {
+        animStartValue + (animEndValue - animStartValue) * animProgress.value.toDouble()
+    }
 
     val totalLiquidity = (availableBalance.coerceAtLeast(0.0) + savingsBalance.coerceAtLeast(0.0))
     val reserveRatio = if (totalLiquidity > 0.0) {
@@ -327,7 +343,7 @@ fun SovereignSavingsHeroCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = isolateLtr(formatDzd(animatedSavingsValue.toDouble(), strings.currencyCode, isStealth)),
+                        text = isolateLtr(formatDzd(animatedSavingsValue, strings.currencyCode, isStealth)),
                         color = Color.White,
                         fontFamily = font,
                         fontSize = typo.hero,
