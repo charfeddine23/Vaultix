@@ -167,7 +167,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-private enum class KeysFilter {
+internal enum class KeysFilter {
     ALL,
     PINNED,
     WEAK_OR_REUSED,
@@ -416,159 +416,40 @@ fun KeysScreen(
     }
 
     val searchAndFilterBlock: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AuraPillTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                label = if (isArabic) "ابحث باسم التطبيق، اسم المستخدم أو الملاحظة..."
-                else "Search app, username, or note...",
-                leadingIcon = Icons.Default.Search,
-                trailingContent = if (searchQuery.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = if (isArabic) "مسح" else "Clear",
-                                tint = auraPalette.textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                } else null
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GlassPill(
-                    text = if (isArabic) "الكل (${keys.size})" else "All (${keys.size})",
-                    isSelected = activeFilter == KeysFilter.ALL,
-                    onClick = { activeFilter = KeysFilter.ALL }
-                )
-                GlassPill(
-                    text = if (isArabic) "مثبتة ($pinnedCount)" else "Pinned ($pinnedCount)",
-                    isSelected = activeFilter == KeysFilter.PINNED,
-                    onClick = { activeFilter = KeysFilter.PINNED }
-                )
-                GlassPill(
-                    text = if (isArabic) "ضعيفة ومكررة ($weakCount)" else "Weak / Reused ($weakCount)",
-                    isSelected = activeFilter == KeysFilter.WEAK_OR_REUSED,
-                    onClick = { activeFilter = KeysFilter.WEAK_OR_REUSED }
-                )
-                GlassPill(
-                    text = if (isArabic) "قوية ($strongCount)" else "Strong ($strongCount)",
-                    isSelected = activeFilter == KeysFilter.STRONG,
-                    onClick = { activeFilter = KeysFilter.STRONG }
-                )
-                if (expandedKeyIds.isNotEmpty()) {
-                    GlassPill(
-                        text = if (isArabic) "طي الكل (${expandedKeyIds.size})" else "Collapse (${expandedKeyIds.size})",
-                        isSelected = false,
-                        onClick = onCollapseAllKeys
-                    )
-                }
-            }
-        }
+        KeysSearchAndFilterBar(
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            activeFilter = activeFilter,
+            onSelectFilter = { activeFilter = it },
+            totalCount = keys.size,
+            pinnedCount = pinnedCount,
+            weakCount = weakCount,
+            strongCount = strongCount,
+            expandedCount = expandedKeyIds.size,
+            onCollapseAll = onCollapseAllKeys,
+            isArabic = isArabic
+        )
     }
 
     val quickActionsRow: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                onClick = {
-                    onSelectKeyForActions(null)
-                    editingKey = null
-                    showAddOrEditDialog = true
-                },
-                shape = CircleShape,
-                color = hubPalette.actionPillBg,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("add_vault_key_button")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        tint = hubPalette.linkViolet,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isArabic) "إضافة حساب" else "Add Account",
-                        color = hubPalette.actionPillContent,
-                        fontFamily = font,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+        KeysQuickActionsBar(
+            weakPlusReusedCount = weakCount + reusedCount,
+            activeFilter = activeFilter,
+            hubPalette = hubPalette,
+            font = font,
+            isArabic = isArabic,
+            onAddClick = {
+                onSelectKeyForActions(null)
+                editingKey = null
+                showAddOrEditDialog = true
+            },
+            onTogglePinnedFilter = {
+                activeFilter = if (activeFilter == KeysFilter.PINNED) KeysFilter.ALL else KeysFilter.PINNED
+            },
+            onToggleAuditFilter = {
+                activeFilter = if (activeFilter == KeysFilter.WEAK_OR_REUSED) KeysFilter.ALL else KeysFilter.WEAK_OR_REUSED
             }
-
-            Surface(
-                onClick = {
-                    activeFilter = if (activeFilter == KeysFilter.PINNED) KeysFilter.ALL else KeysFilter.PINNED
-                },
-                shape = CircleShape,
-                color = if (activeFilter == KeysFilter.PINNED) hubPalette.linkViolet.copy(alpha = 0.16f) else hubPalette.actionPillBg,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.PushPin,
-                        contentDescription = if (isArabic) "المثبتة" else "Pinned filter",
-                        tint = if (activeFilter == KeysFilter.PINNED) hubPalette.linkViolet else hubPalette.actionPillContent,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-
-            Surface(
-                onClick = {
-                    activeFilter = if (activeFilter == KeysFilter.WEAK_OR_REUSED) KeysFilter.ALL else KeysFilter.WEAK_OR_REUSED
-                },
-                shape = CircleShape,
-                color = if (activeFilter == KeysFilter.WEAK_OR_REUSED) colors.adaptiveAmber.copy(alpha = 0.18f) else hubPalette.actionPillBg,
-                modifier = Modifier
-                    .weight(0.95f)
-                    .height(48.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Shield,
-                        contentDescription = null,
-                        tint = if (weakCount + reusedCount > 0) colors.adaptiveAmber else colors.adaptiveEmerald,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isArabic) "الفحص (${weakCount + reusedCount})" else "Audit (${weakCount + reusedCount})",
-                        color = hubPalette.actionPillContent,
-                        fontFamily = font,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+        )
     }
 
     val auditAccent = when {
@@ -903,78 +784,21 @@ fun KeysScreen(
                     contentPadding = PaddingValues(top = sheetTopPadding, bottom = sheetBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(dimens.spacingMd)
                 ) {
-                    if (filteredItems.isEmpty()) {
-                        item(key = "keys_empty_tablet") {
-                            LiquidEmptyStateCard(
-                                title = if (keys.isEmpty()) {
-                                    if (isArabic) "لا توجد حسابات محفوظة بعد" else "No saved accounts yet"
-                                } else {
-                                    if (isArabic) "لا توجد حسابات مطابقة للتصفية" else "No matching accounts"
-                                },
-                                description = if (keys.isEmpty()) {
-                                    if (isArabic) "احفظ كلمات السر لحساباتك (بريدي موب، إنستغرام، جوجل، ريدوت باي وغيرها) مع تحوّل تلقائي فخم لشكل ولون كل تطبيق."
-                                    else "Store usernames & passwords locally with dynamic app-themed animated cards and instant strength analysis."
-                                } else {
-                                    if (isArabic) "غيّر التصفية أو كلمات البحث لعرض باقي الحسابات."
-                                    else "Adjust your search or filter to see more entries."
-                                },
-                                icon = Icons.Default.Key,
-                                iconColor = colors.adaptiveCyan
-                            )
-                        }
-                    } else {
-                        items(filteredItems, key = { it.first.id }) { (entry, analysis) ->
-                            val isVisible = !isStealth && (entry.id in revealedKeyIds)
-                            val isExpanded = entry.id in expandedKeyIds
-                            val isSelected = selectedKeyId == entry.id
-                            Box(
-                                modifier = Modifier.animateItem(
-                                    placementSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = 380f
-                                    )
-                                )
-                            ) {
-                                VaultKeyRowCard(
-                                    entry = entry,
-                                    analysis = analysis,
-                                    isVisible = isVisible,
-                                    isExpanded = isExpanded,
-                                    isSelected = isSelected,
-                                    isStealth = isStealth,
-                                    isArabic = isArabic,
-                                    onToggleExpand = {
-                                        if (selectedKeyId != null) {
-                                            onSelectKeyForActions(if (isSelected) null else entry.id)
-                                        } else {
-                                            onToggleExpandKey(entry.id)
-                                        }
-                                    },
-                                    onToggleReveal = { toggleRevealWithStepUp(entry.id) },
-                                    onTogglePin = { onTogglePinKey(entry.id) },
-                                    onHoldActions = {
-                                        onSelectKeyForActions(if (isSelected) null else entry.id)
-                                    },
-                                    onCopyUsername = {
-                                        if (entry.username.isNotBlank()) {
-                                            copyToClipboard(
-                                                label = "Username",
-                                                text = entry.username,
-                                                msg = if (isArabic) "تم نسخ اسم المستخدم ✓" else "Username copied ✓"
-                                            )
-                                        }
-                                    },
-                                    onCopySecret = {
-                                        copyToClipboard(
-                                            label = entry.label,
-                                            text = entry.secretValue,
-                                            msg = if (isArabic) "تم نسخ كلمة السر ✓" else "Password copied ✓"
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    vaultKeyListItems(
+                        emptyKey = "keys_empty_tablet",
+                        keysEmpty = keys.isEmpty(),
+                        filteredItems = filteredItems,
+                        revealedKeyIds = revealedKeyIds,
+                        expandedKeyIds = expandedKeyIds,
+                        selectedKeyId = selectedKeyId,
+                        isStealth = isStealth,
+                        isArabic = isArabic,
+                        onSelectKeyForActions = onSelectKeyForActions,
+                        onToggleExpandKey = onToggleExpandKey,
+                        onTogglePinKey = onTogglePinKey,
+                        toggleRevealWithStepUp = ::toggleRevealWithStepUp,
+                        copyToClipboard = ::copyToClipboard
+                    )
                 }
             }
         } else {
@@ -996,78 +820,21 @@ fun KeysScreen(
                 if (keys.isNotEmpty()) {
                     item(key = "keys_search_filter") { searchAndFilterBlock() }
                 }
-                if (filteredItems.isEmpty()) {
-                    item(key = "keys_empty") {
-                        LiquidEmptyStateCard(
-                            title = if (keys.isEmpty()) {
-                                if (isArabic) "لا توجد حسابات محفوظة بعد" else "No saved accounts yet"
-                            } else {
-                                if (isArabic) "لا توجد حسابات مطابقة للتصفية" else "No matching accounts"
-                            },
-                            description = if (keys.isEmpty()) {
-                                if (isArabic) "احفظ كلمات السر لحساباتك (بريدي موب، إنستغرام، جوجل، ريدوت باي وغيرها) مع تحوّل تلقائي فخم لشكل ولون كل تطبيق."
-                                else "Store usernames & passwords locally with dynamic app-themed animated cards and instant strength analysis."
-                            } else {
-                                if (isArabic) "غيّر التصفية أو كلمات البحث لعرض باقي الحسابات."
-                                else "Adjust your search or filter to see more entries."
-                            },
-                            icon = Icons.Default.Key,
-                            iconColor = colors.adaptiveCyan
-                        )
-                    }
-                } else {
-                    items(filteredItems, key = { it.first.id }) { (entry, analysis) ->
-                        val isVisible = !isStealth && (entry.id in revealedKeyIds)
-                        val isExpanded = entry.id in expandedKeyIds
-                        val isSelected = selectedKeyId == entry.id
-                        Box(
-                            modifier = Modifier.animateItem(
-                                placementSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = 380f
-                                )
-                            )
-                        ) {
-                            VaultKeyRowCard(
-                                entry = entry,
-                                analysis = analysis,
-                                isVisible = isVisible,
-                                isExpanded = isExpanded,
-                                isSelected = isSelected,
-                                isStealth = isStealth,
-                                isArabic = isArabic,
-                                onToggleExpand = {
-                                    if (selectedKeyId != null) {
-                                        onSelectKeyForActions(if (isSelected) null else entry.id)
-                                    } else {
-                                        onToggleExpandKey(entry.id)
-                                    }
-                                },
-                                onTogglePin = { onTogglePinKey(entry.id) },
-                                onToggleReveal = { toggleRevealWithStepUp(entry.id) },
-                                onHoldActions = {
-                                    onSelectKeyForActions(if (isSelected) null else entry.id)
-                                },
-                                onCopyUsername = {
-                                    if (entry.username.isNotBlank()) {
-                                        copyToClipboard(
-                                            label = "Username",
-                                            text = entry.username,
-                                            msg = if (isArabic) "تم نسخ اسم المستخدم ✓" else "Username copied ✓"
-                                        )
-                                    }
-                                },
-                                onCopySecret = {
-                                    copyToClipboard(
-                                        label = entry.label,
-                                        text = entry.secretValue,
-                                        msg = if (isArabic) "تم نسخ كلمة السر ✓" else "Password copied ✓"
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
+                vaultKeyListItems(
+                    emptyKey = "keys_empty",
+                    keysEmpty = keys.isEmpty(),
+                    filteredItems = filteredItems,
+                    revealedKeyIds = revealedKeyIds,
+                    expandedKeyIds = expandedKeyIds,
+                    selectedKeyId = selectedKeyId,
+                    isStealth = isStealth,
+                    isArabic = isArabic,
+                    onSelectKeyForActions = onSelectKeyForActions,
+                    onToggleExpandKey = onToggleExpandKey,
+                    onTogglePinKey = onTogglePinKey,
+                    toggleRevealWithStepUp = ::toggleRevealWithStepUp,
+                    copyToClipboard = ::copyToClipboard
+                )
             }
         }
     }

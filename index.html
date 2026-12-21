@@ -4975,6 +4975,25 @@
         ])}
 
         ${navGroup(tr("Preferences & Engine", "الإعدادات والمحرك"), prefItems)}
+        ${S.isDeveloper ? (() => {
+          const loadedOpen = S.devReports.filter((r) => r.status !== "RESOLVED").length;
+          const loadedResolved = S.devReports.filter((r) => r.status === "RESOLVED").length;
+          const openCount = Math.max(Number(S.devStats.openErrorsCount || 0), loadedOpen);
+          const resolvedCount = Math.max(Number(S.devStats.resolvedErrorsCount || 0), loadedResolved);
+          const accent = openCount > 0 ? "var(--error)" : "var(--success)";
+          const border = openCount > 0 ? "rgba(244,63,94,0.52)" : "var(--glass-border-subtle)";
+          const bg = openCount > 0 ? "rgba(244,63,94,0.12)" : "var(--glass-card)";
+          return `
+            <button type="button" class="drawer-item" data-action="open-dev-errors" style="margin-top:10px;border:1px solid ${border};background:${bg};border-radius:16px;padding:10px 12px;align-items:center;gap:10px;">
+              <span class="drawer-ic" style="color:${accent};background:${openCount > 0 ? "rgba(244,63,94,0.18)" : "rgba(16,185,129,0.16)"};border-radius:10px;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;">${svgIcon("shield", 16)}</span>
+              <span style="min-width:0;flex:1;text-align:start;">
+                <span style="display:block;font-weight:800;font-size:13px;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${tr("Open Error Reports", "الأخطاء المفتوحة")}</span>
+                <span style="display:block;font-size:11px;color:var(--text-muted);">${resolvedCount} ${tr("resolved", "تم حلها")}</span>
+              </span>
+              <span class="tabular-nums" style="font-size:17px;font-weight:900;color:${accent};">${openCount}</span>
+            </button>
+          `;
+        })() : ""}
       `;
     }
 
@@ -5107,30 +5126,30 @@
       const slots = parseCardHubOrder(S.primary.cardHubOrderJson);
       const balParts = formatDzdParts(sum.availableLiquidity);
 
-      // Monthly net delta percentage anchored to salaryPayday cycle
+      // Spending percentage relative to available income (current cycle income, or total income if none logged this cycle)
       let monthDeltaBadge = "";
       if (S.transactions.length > 0) {
         const [cycleStart, cycleEnd] = computeSalaryCycleBoundsMillis(Date.now(), S.primary.salaryPayday || 1);
-        let mInc = 0, mExp = 0;
+        let mInc = 0, mExp = 0, totalInc = 0;
         for (const tx of S.transactions) {
+          const amt = Number(tx.amount || 0);
+          if (tx.type === "INCOME") totalInc += amt;
           const ts = Number(tx.dateMillis || 0);
           if (ts >= cycleStart && ts < cycleEnd) {
-            if (tx.type === "INCOME") mInc += Number(tx.amount || 0);
-            else if (tx.type === "EXPENSE") mExp += Number(tx.amount || 0);
+            if (tx.type === "INCOME") mInc += amt;
+            else if (tx.type === "EXPENSE") mExp += amt;
           }
         }
-        const mNet = mInc - mExp;
-        if (mInc > 0 || mExp > 0) {
-          const prior = sum.availableLiquidity - mNet;
-          const pos = mNet >= 0;
-          let txt = "";
-          if (Math.abs(prior) >= 100) {
-            const pct = clamp((mNet / Math.abs(prior)) * 100, -999, 999);
-            txt = `${pos ? "▲ +" : "▼ "}${Math.abs(pct).toFixed(1)}%`;
-          } else {
-            txt = `${pos ? "▲ +" : "▼ -"}${fmtDzd(Math.abs(mNet))}`;
-          }
-          monthDeltaBadge = `<span class="pill tabular-nums" style="background:${pos ? "rgba(16,185,129,0.22)" : "rgba(244,63,94,0.22)"};border-color:${pos ? "rgba(52,211,153,0.45)" : "rgba(251,113,133,0.45)"};color:${pos ? "#6EE7B7" : "#FDA4AF"};font-size:11px;padding:3px 10px;">${esc(txt)} ${tr("this month", "هذا الشهر")}</span>`;
+        const incomeBase = mInc > 0 ? mInc : totalInc;
+        if (incomeBase > 0) {
+          const spendPct = clamp((mExp / incomeBase) * 100, 0, 999);
+          const isOver = spendPct > 100;
+          const isHigh = spendPct >= 80 && spendPct <= 100;
+          const bg = isOver ? "rgba(244,63,94,0.22)" : (isHigh ? "rgba(245,158,11,0.22)" : "rgba(16,185,129,0.22)");
+          const bd = isOver ? "rgba(251,113,133,0.45)" : (isHigh ? "rgba(251,191,36,0.45)" : "rgba(52,211,153,0.45)");
+          const fg = isOver ? "#FDA4AF" : (isHigh ? "#FDE68A" : "#6EE7B7");
+          const pctStr = `${spendPct.toFixed(2)}%`;
+          monthDeltaBadge = `<span class="pill tabular-nums" style="background:${bg};border-color:${bd};color:${fg};font-size:11px;padding:3px 10px;">${tr(`${pctStr} of income`, `إنفاق ${pctStr} من الدخل`)}</span>`;
         }
       }
 
@@ -7003,11 +7022,6 @@
               <div style="font-size:10.5px;color:var(--success);">${tr("Zero-PII count", "بدون بيانات خاصة")}</div>
             </div>
           </div>
-          <div class="glass-card" style="padding:10px 12px;border-color:${openCount > 0 ? "rgba(244,63,94,0.45)" : "rgba(16,185,129,0.45)"};">
-            <div class="kpi-label">${tr("Open Error Reports", "الأخطاء المفتوحة")}</div>
-            <div class="tabular-nums" style="font-size:20px;font-weight:900;">${openCount}</div>
-            <div style="font-size:10.5px;color:${openCount > 0 ? "var(--error)" : "var(--success)"};">${resolvedCount} ${tr("resolved", "تم حلها")}</div>
-          </div>
           <div class="seg-tabs">
             <button type="button" class="seg-tab ${S.devTab === "ERRORS" ? "active" : ""}" data-action="dev-tab" data-tab="ERRORS">${tr("Errors", "تقارير الأخطاء")}</button>
             <button type="button" class="seg-tab ${S.devTab === "ACCESS" ? "active" : ""}" data-action="dev-tab" data-tab="ACCESS">${tr("Dev Email", "إيميل المطور")}</button>
@@ -8051,6 +8065,13 @@
           await pushSmsSyncSettings();
           render();
         });
+        return;
+      }
+      if (act === "open-dev-errors" && S.isDeveloper) {
+        S.devTab = "ERRORS";
+        S.drawerSettingsRoute = "settings_developer_console";
+        renderSidebar();
+        refreshDeveloperConsole();
         return;
       }
       if (act === "dev-refresh") { await refreshDeveloperConsole(); return; }

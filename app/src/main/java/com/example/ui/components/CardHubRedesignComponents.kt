@@ -636,8 +636,13 @@ internal fun AnimatedHeroBalanceDisplay(
                 contentAlignment = Alignment.BottomCenter
             ) {
                 if (monthlyDeltaPercent != null) {
-                    val isPositive = monthlyDeltaPercent >= 0.0
-                    val formattedPct = String.format(Locale.US, "%.2f%%", abs(monthlyDeltaPercent))
+                    val spendPct = monthlyDeltaPercent.coerceAtLeast(0.0)
+                    val tintColor = when {
+                        spendPct > 100.0 -> Color(0xFFFCA5A5)
+                        spendPct >= 80.0 -> Color(0xFFFDE68A)
+                        else -> Color(0xFF6EE7B7)
+                    }
+                    val formattedPct = String.format(Locale.US, "%.2f%%", spendPct)
                     Row(
                         modifier = Modifier
                             .graphicsLayer { alpha = expandedAlpha }
@@ -649,20 +654,20 @@ internal fun AnimatedHeroBalanceDisplay(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = if (isPositive) {
+                            imageVector = if (spendPct > 100.0) {
                                 Icons.AutoMirrored.Filled.TrendingUp
                             } else {
                                 Icons.AutoMirrored.Filled.TrendingDown
                             },
                             contentDescription = null,
-                            tint = if (isPositive) Color.White.copy(alpha = 0.88f) else Color(0xFFFCA5A5),
+                            tint = tintColor,
                             modifier = Modifier.size(13.5.dp)
                         )
                         Text(
                             text = if (isArabic) {
-                                "$formattedPct هذا الشهر"
+                                "إنفاق $formattedPct من الدخل"
                             } else {
-                                "$formattedPct this month"
+                                "$formattedPct of income"
                             },
                             color = Color.White.copy(alpha = 0.94f),
                             fontFamily = font,

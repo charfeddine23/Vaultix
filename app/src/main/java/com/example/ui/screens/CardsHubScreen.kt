@@ -154,35 +154,6 @@ import kotlin.math.abs
  * Features the collapsible royal-indigo Hero Header, live animated balance, horizontal swipeable card deck,
  * Deposit / Transfer / Withdraw quick actions, and swipe-to-edit/delete recent transactions.
  */
-internal fun computeCardRevealSettleTarget(
-    currentVal: Float,
-    velocityY: Float,
-    isCardSettledOpen: Boolean,
-    revealDistancePx: Float,
-    openFlingVelocityPx: Float,
-    foldFlingVelocityPx: Float
-): Float {
-    val safeDist = revealDistancePx.coerceAtLeast(1f)
-    val projected = currentVal + (velocityY / safeDist) * 0.14f
-    return if (!isCardSettledOpen) {
-        val strongEnoughFling = velocityY > openFlingVelocityPx &&
-            (currentVal >= 0.14f || velocityY > openFlingVelocityPx * 1.45f)
-        when {
-            strongEnoughFling -> 1f
-            velocityY < -foldFlingVelocityPx -> 0f
-            projected >= 0.45f -> 1f
-            else -> 0f
-        }
-    } else {
-        when {
-            velocityY < -foldFlingVelocityPx -> 0f
-            velocityY > openFlingVelocityPx -> 1f
-            projected <= 0.72f -> 0f
-            else -> 1f
-        }
-    }
-}
-
 @Composable
 fun CardsHubScreen(
     summary: FinancialSummary,
@@ -364,8 +335,8 @@ fun CardsHubScreen(
         )
     }
 
-    // Real monthly net percentage calculation anchored to Payday (Day of Month)
-    val monthlyDeltaPercent = remember(transactions, summary.totalBalance, userSettings.salaryPayday) {
+    // Spending percentage relative to available income (current cycle income, or total income if none logged this cycle)
+    val monthlyDeltaPercent = remember(transactions, userSettings.salaryPayday) {
         if (transactions.isEmpty()) {
             null
         } else {
@@ -375,21 +346,20 @@ fun CardsHubScreen(
             )
             var monthIncome = 0.0
             var monthExpense = 0.0
+            var totalIncome = 0.0
             transactions.forEach { tx ->
+                if (tx.type == TransactionType.INCOME) {
+                    totalIncome += tx.amount
+                }
                 if (tx.dateMillis in cycleStartMillis until cycleEndMillis) {
                     if (tx.type == TransactionType.INCOME) monthIncome += tx.amount else monthExpense += tx.amount
                 }
             }
-            val monthNet = monthIncome - monthExpense
-            if (monthIncome == 0.0 && monthExpense == 0.0) {
-                0.0
+            val incomeBase = if (monthIncome > 0.0) monthIncome else totalIncome
+            if (incomeBase <= 0.0) {
+                null
             } else {
-                val priorBalance = summary.totalBalance - monthNet
-                when {
-                    abs(priorBalance) >= 1.0 -> ((monthNet / abs(priorBalance)) * 100.0).coerceIn(-999.0, 999.0)
-                    monthIncome > 0.0 -> ((monthNet / monthIncome) * 100.0).coerceIn(-999.0, 999.0)
-                    else -> -100.0
-                }
+                ((monthExpense / incomeBase) * 100.0).coerceIn(0.0, 999.0)
             }
         }
     }
@@ -748,15 +718,6 @@ fun CardsHubScreen(
         }
     }
 
-    data class HeroSlotDisplay(
-        val balance: Double,
-        val currencyCode: String,
-        val label: String,
-        val deltaPercent: Double?,
-        val statusText: String?,
-        val statusClick: (() -> Unit)?
-    )
-
     val heroDisplay = remember(
         activeSlot,
         summary.totalBalance,
@@ -768,83 +729,23 @@ fun CardsHubScreen(
         binanceHoldingsCount,
         isArabic
     ) {
-        when (activeSlot) {
-            CardHubSlot.CLASSIC -> HeroSlotDisplay(
-                balance = summary.totalBalance,
-                currencyCode = strings.currencyCode,
-                label = if (isArabic) "الرصيد • $classicBankLabel" else "Balance • $classicBankLabel",
-                deltaPercent = monthlyDeltaPercent,
-                statusText = null,
-                statusClick = null
-            )
-            CardHubSlot.VISA -> {
-                val providerUpper = userSettings.visaCardProvider.uppercase()
-                val providerName = when (providerUpper) {
-                    "REDOTPAY" -> "RedotPay"
-                    "BYBIT" -> "Bybit"
-                    "BINANCE" -> "Binance"
-                    else -> "Visa"
-                }
-                if (providerUpper == "BINANCE") {
-                    HeroSlotDisplay(
-                        balance = binancePortfolioTotalUsd,
-                        currencyCode = "USD",
-                        label = if (isArabic) "رصيد $providerName" else "$providerName Balance",
-                        deltaPercent = null,
-                        statusText = if (isArabic) "$binanceHoldingsCount عملة رقمية • المحفظة" else "$binanceHoldingsCount crypto holdings • Wallet",
-                        statusClick = onOpenBinanceWallet
-                    )
-                } else {
-                    HeroSlotDisplay(
-                        balance = userSettings.visaCardBalance,
-                        currencyCode = "USD",
-                        label = if (isArabic) "رصيد $providerName" else "$providerName Balance",
-                        deltaPercent = null,
-                        statusText = if (isArabic) "تعديل رصيد البطاقة" else "Edit card balance",
-                        statusClick = { openCardEditorWithStepUp { showEditVisaCardDialog = true } }
-                    )
-                }
+        resolveCardsHubHeroSlotDisplay(
+            activeSlot = activeSlot,
+            summary = summary,
+            currencyCode = strings.currencyCode,
+            monthlyDeltaPercent = monthlyDeltaPercent,
+            classicBankLabel = classicBankLabel,
+            userSettings = userSettings,
+            binancePortfolioTotalUsd = binancePortfolioTotalUsd,
+            binanceHoldingsCount = binanceHoldingsCount,
+            isArabic = isArabic,
+            onOpenBinanceWallet = onOpenBinanceWallet,
+            onEditVisaCard = { openCardEditorWithStepUp { showEditVisaCardDialog = true } },
+            onEditThirdCard = { needsStepUp ->
+                if (needsStepUp) openCardEditorWithStepUp { showEditThirdCardDialog = true }
+                else showEditThirdCardDialog = true
             }
-            CardHubSlot.THIRD -> {
-                if (!userSettings.thirdCardEnabled) {
-                    HeroSlotDisplay(
-                        balance = 0.0,
-                        currencyCode = "USD",
-                        label = if (isArabic) "بطاقة ثالثة" else "Third Card",
-                        deltaPercent = null,
-                        statusText = if (isArabic) "+ إعداد البطاقة الآن" else "+ Setup card now",
-                        statusClick = { showEditThirdCardDialog = true }
-                    )
-                } else {
-                    val providerUpper = userSettings.thirdCardProvider.uppercase()
-                    val providerName = when (providerUpper) {
-                        "REDOTPAY" -> "RedotPay"
-                        "BYBIT" -> "Bybit"
-                        "BINANCE" -> "Binance"
-                        else -> "Visa"
-                    }
-                    if (providerUpper == "BINANCE") {
-                        HeroSlotDisplay(
-                            balance = binancePortfolioTotalUsd,
-                            currencyCode = "USD",
-                            label = if (isArabic) "رصيد $providerName" else "$providerName Balance",
-                            deltaPercent = null,
-                            statusText = if (isArabic) "$binanceHoldingsCount عملة رقمية • المحفظة" else "$binanceHoldingsCount crypto holdings • Wallet",
-                            statusClick = onOpenBinanceWallet
-                        )
-                    } else {
-                        HeroSlotDisplay(
-                            balance = userSettings.thirdCardBalance,
-                            currencyCode = "USD",
-                            label = if (isArabic) "رصيد $providerName" else "$providerName Balance",
-                            deltaPercent = null,
-                            statusText = if (isArabic) "تعديل رصيد البطاقة" else "Edit card balance",
-                            statusClick = { openCardEditorWithStepUp { showEditThirdCardDialog = true } }
-                        )
-                    }
-                }
-            }
-        }
+        )
     }
 
     val localBackdrop = com.example.ui.components.LocalLiquidGlassBackdrop.current
@@ -856,38 +757,14 @@ fun CardsHubScreen(
         }
     }
 
-    val activePeekSpec = remember(activeSlot, userSettings, bankSpec, isArabic) {
-        when (activeSlot) {
-            CardHubSlot.CLASSIC -> Triple(
-                if (bankSpec.id == "EDAHABIA") strings.edahabiaCardTitle else if (isArabic) bankSpec.shortCodeAr else bankSpec.nameEn,
-                userSettings.classicCardNumber,
-                bankSpec.gradientHexes.map { Color(it) }
-            )
-            CardHubSlot.VISA -> Triple(
-                when (userSettings.visaCardProvider.uppercase()) {
-                    "REDOTPAY" -> "RedotPay"
-                    "BYBIT" -> "Bybit"
-                    "BINANCE" -> "Binance"
-                    else -> "VISA"
-                },
-                userSettings.visaCardNumber,
-                listOf(Color(0xFF4E22E8), Color(0xFF7D58FF))
-            )
-            CardHubSlot.THIRD -> Triple(
-                if (userSettings.thirdCardEnabled) {
-                    when (userSettings.thirdCardProvider.uppercase()) {
-                        "REDOTPAY" -> "RedotPay"
-                        "BYBIT" -> "Bybit"
-                        "BINANCE" -> "Binance"
-                        else -> "VISA"
-                    }
-                } else {
-                    if (isArabic) "بطاقة جديدة" else "New Card"
-                },
-                if (userSettings.thirdCardEnabled) userSettings.thirdCardNumber else "••••",
-                listOf(Color(0xFF34169A), Color(0xFF5D34FF))
-            )
-        }
+    val activePeekSpec = remember(activeSlot, userSettings, bankSpec, strings.edahabiaCardTitle, isArabic) {
+        resolveCardsHubActivePeekSpec(
+            activeSlot = activeSlot,
+            userSettings = userSettings,
+            bankSpec = bankSpec,
+            edahabiaCardTitle = strings.edahabiaCardTitle,
+            isArabic = isArabic
+        )
     }
 
     val openSlotAction: (CardHubSlot) -> Unit = { slot ->
@@ -926,65 +803,6 @@ fun CardsHubScreen(
         }
     }
 
-    fun stackedModelForSlot(slot: CardHubSlot): StackedCardDisplayModel {
-        fun last4(raw: String, fallback: String): String {
-            val d = raw.filter { it.isDigit() }
-            return if (d.length >= 4) d.takeLast(4) else fallback
-        }
-        fun fmtExp(raw: String, fallback: String): String {
-            val clean = raw.ifBlank { fallback }
-            return clean.replace("/", " / ")
-        }
-        return when (slot) {
-            CardHubSlot.CLASSIC -> StackedCardDisplayModel(
-                last4Display = last4(userSettings.classicCardNumber, "9842"),
-                expiryDisplay = fmtExp(userSettings.classicCardExpiry, "11/29"),
-                brandLabel = if (bankSpec.id == "EDAHABIA") "EDAHABIA" else bankSpec.shortCode,
-                testTag = "classic_blue_card"
-            )
-            CardHubSlot.VISA -> {
-                val p = userSettings.visaCardProvider.uppercase()
-                val label = when (p) {
-                    "REDOTPAY" -> "RedotPay"
-                    "BYBIT" -> "BYBIT"
-                    "BINANCE" -> "BINANCE"
-                    else -> "VISA"
-                }
-                StackedCardDisplayModel(
-                    last4Display = last4(userSettings.visaCardNumber, "3120"),
-                    expiryDisplay = fmtExp(userSettings.visaCardExpiry, "08/28"),
-                    brandLabel = label,
-                    testTag = "visa_hub_card"
-                )
-            }
-            CardHubSlot.THIRD -> {
-                if (!userSettings.thirdCardEnabled) {
-                    StackedCardDisplayModel(
-                        last4Display = "0000",
-                        expiryDisplay = "00 / 00",
-                        brandLabel = "VISA",
-                        testTag = "add_third_card_button",
-                        isAddSlot = true
-                    )
-                } else {
-                    val p = userSettings.thirdCardProvider.uppercase()
-                    val label = when (p) {
-                        "REDOTPAY" -> "RedotPay"
-                        "BYBIT" -> "BYBIT"
-                        "BINANCE" -> "BINANCE"
-                        else -> "VISA"
-                    }
-                    StackedCardDisplayModel(
-                        last4Display = last4(userSettings.thirdCardNumber, "8890"),
-                        expiryDisplay = fmtExp(userSettings.thirdCardExpiry, "08/28"),
-                        brandLabel = label,
-                        testTag = "third_hub_card"
-                    )
-                }
-            }
-        }
-    }
-
     val cardAlpha = (1f - collapseFraction * 1.9f).coerceIn(0f, 1f)
     val peekAlpha = ((collapseFraction - 0.55f) / 0.45f).coerceIn(0f, 1f)
 
@@ -1002,119 +820,37 @@ fun CardsHubScreen(
             .nestedScroll(nestedScrollConnection)
     ) {
         // 1. Midnight-to-Royal-Indigo Header (Top Bar + Centered Balance + Delta Pill)
-        val latestHeaderVerticalDrag by androidx.compose.runtime.rememberUpdatedState(::handleUnifiedVerticalDrag)
-        val latestHeaderSettleCard by androidx.compose.runtime.rememberUpdatedState(::settleCardReveal)
-        val latestHeaderSettleCollapse by androidx.compose.runtime.rememberUpdatedState(::settleSheetCollapse)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .onSizeChanged { measuredHeaderTopPx = it.height }
-                .pointerInput(Unit) {
-                    val velocityTracker = VelocityTracker()
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        velocityTracker.resetTracking()
-                        velocityTracker.addPosition(down.uptimeMillis, down.position)
-                        var claimed = false
-                        val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
-                            change.consume()
-                            claimed = true
-                            velocityTracker.addPosition(change.uptimeMillis, change.position)
-                            latestHeaderVerticalDrag(over, true)
-                        }
-                        if (drag != null && claimed) {
-                            var pointerId = drag.id
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == pointerId }
-                                    ?: event.changes.firstOrNull { it.pressed }
-                                if (change == null || !change.pressed) break
-                                pointerId = change.id
-                                val dy = change.position.y - change.previousPosition.y
-                                if (dy != 0f) {
-                                    change.consume()
-                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                    latestHeaderVerticalDrag(dy, true)
-                                }
-                            }
-                            val vy = velocityTracker.calculateVelocity().y
-                            if (cardRevealAnim.value > 0.005f) latestHeaderSettleCard(vy)
-                            if (collapseAnim.value in 1f..(maxCollapsePx - 1f)) latestHeaderSettleCollapse(vy)
-                        }
-                    }
-                }
-                .padding(bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            CardHubHeroTopBar(
-                avatarUrl = userAvatarUrl,
-                displayName = userDisplayName,
-                isArabic = isArabic,
-                pendingAlertsCount = pendingSmsCount,
-                hasUpdateAvailable = hasAppUpdateAvailable,
-                onAvatarClick = onOpenDrawer,
-                onOpenInsightsClick = onOpenInsights,
-                onNotificationsClick = { onOpenBaridiMobSync() },
-                onUpdateClick = onOpenUpdateDialog
-            )
-
-            Spacer(modifier = Modifier.height(((18f - 8f * revealEased) * (1f - collapseFraction)).coerceAtLeast(4f).dp))
-
-            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            val balanceSwipeThresholdPx = with(density) { 42.dp.toPx() }
-            if (showSyncLoadingSkeleton) {
-                HomeHeroBalanceSkeleton(
-                    isArabic = isArabic,
-                    collapseFraction = collapseFraction,
-                    syncState = syncState,
-                    isOnline = isOnline,
-                    palette = palette
-                )
-            } else {
-                AnimatedHeroBalanceDisplay(
-                    balance = heroDisplay.balance,
-                    currencyCode = heroDisplay.currencyCode,
-                    monthlyDeltaPercent = heroDisplay.deltaPercent,
-                    isArabic = isArabic,
-                    collapseFraction = collapseFraction,
-                    onToggleStealth = onToggleStealth,
-                    balanceLabel = heroDisplay.label,
-                    secondaryStatusText = heroDisplay.statusText,
-                    onSecondaryStatusClick = heroDisplay.statusClick,
-                    revealFraction = revealEased,
-                    modifier = Modifier.pointerInput(orderedSlots.size, isRtl) {
-                        var totalDragX = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { totalDragX = 0f },
-                            onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
-                            onDragEnd = {
-                                if (abs(totalDragX) >= balanceSwipeThresholdPx && orderedSlots.size > 1) {
-                                    val step = if (totalDragX < 0f) {
-                                        if (isRtl) -1 else 1
-                                    } else {
-                                        if (isRtl) 1 else -1
-                                    }
-                                    val nextPage = (pagerState.currentPage + step).coerceIn(0, orderedSlots.lastIndex)
-                                    if (nextPage != pagerState.currentPage) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        if (realmKey.isNotEmpty()) {
-                                            VaultDisplayStateStore.setCardHubPageIndex(context, realmKey, nextPage)
-                                            VaultDisplayStateStore.setCardHubSlotName(context, realmKey, orderedSlotIds[nextPage])
-                                        }
-                                        scope.launch {
-                                            pagerState.animateScrollToPage(nextPage)
-                                        }
-                                    }
-                                }
-                                totalDragX = 0f
-                            },
-                            onDragCancel = { totalDragX = 0f }
-                        )
-                    }
-                )
-            }
-        }
+        CardsHubHeroHeader(
+            userAvatarUrl = userAvatarUrl,
+            userDisplayName = userDisplayName,
+            isArabic = isArabic,
+            pendingSmsCount = pendingSmsCount,
+            hasAppUpdateAvailable = hasAppUpdateAvailable,
+            showSyncLoadingSkeleton = showSyncLoadingSkeleton,
+            syncState = syncState,
+            isOnline = isOnline,
+            palette = palette,
+            heroDisplay = heroDisplay,
+            collapseFraction = collapseFraction,
+            revealEased = revealEased,
+            orderedSlots = orderedSlots,
+            orderedSlotIds = orderedSlotIds,
+            pagerState = pagerState,
+            realmKey = realmKey,
+            scope = scope,
+            haptic = haptic,
+            hasActiveCardReveal = { cardRevealAnim.value > 0.005f },
+            isCollapseInTransition = { collapseAnim.value in 1f..(maxCollapsePx - 1f) },
+            onMeasuredHeaderHeightPx = { measuredHeaderTopPx = it },
+            onVerticalDrag = { dy, allowRevealOpen -> handleUnifiedVerticalDrag(dy, allowRevealOpen) },
+            onSettleCardReveal = { vy -> settleCardReveal(vy) },
+            onSettleSheetCollapse = { vy -> settleSheetCollapse(vy) },
+            onOpenDrawer = onOpenDrawer,
+            onOpenInsights = onOpenInsights,
+            onOpenBaridiMobSync = { onOpenBaridiMobSync() },
+            onOpenUpdateDialog = onOpenUpdateDialog,
+            onToggleStealth = onToggleStealth
+        )
 
         // Compact Peeking Card Strip shown only when scrolled/collapsed and synced
         if (peekAlpha > 0.02f && !showSyncLoadingSkeleton) {
@@ -1165,110 +901,26 @@ fun CardsHubScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (!isOnline || syncState == SyncState.NO_SYNC_OFFLINE) {
-                        item(key = "hub_offline_sync_banner") {
-                            HomeOfflineSyncBanner(
-                                isArabic = isArabic,
-                                isOnline = isOnline,
-                                syncState = syncState,
-                                isSyncing = isSyncing,
-                                palette = palette,
-                                onRetrySync = onRetrySync
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-                    }
-
-                    if (showSyncLoadingSkeleton) {
-                        item(key = "hub_quick_actions_skeleton") {
-                            HomeQuickActionsSkeletonRow(palette = palette)
-                            Spacer(modifier = Modifier.height(16.dp))
-                        }
-
-                        item(key = "hub_recent_tx_header_skeleton") {
-                            HomeRecentTransactionsHeaderSkeleton(palette = palette)
-                        }
-
-                        items(
-                            count = 5,
-                            key = { idx -> "hub_tx_skeleton_$idx" }
-                        ) {
-                            HomeRecentTransactionRowSkeleton(palette = palette)
-                        }
-                    } else {
-                        item(key = "hub_quick_actions") {
-                            CardHubQuickActionsRow(
-                                isArabic = isArabic,
-                                palette = palette,
-                                onDepositClick = onQuickDeposit,
-                                onSwitchCardsClick = { showManageCardsDialog = true },
-                                onWithdrawClick = onQuickWithdraw
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                        }
-
-                        item(key = "hub_recent_tx_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isArabic) "أحدث المعاملات" else "Recent Transactions",
-                                    color = palette.textPrimary,
-                                    fontFamily = font,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (isArabic) "عرض الكل" else "View All",
-                                    color = palette.viewAllLink,
-                                    fontFamily = font,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(onClick = onOpenDashboard)
-                                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                                        .testTag("cards_hub_view_all_btn")
-                                )
-                            }
-                        }
-
-                        if (recentTransactions.isEmpty()) {
-                            item(key = "hub_empty_tx") {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                EmptyHubTransactionsCard(
-                                    isArabic = isArabic,
-                                    palette = palette,
-                                    onAddDeposit = onQuickDeposit
-                                )
-                            }
-                        } else {
-                            items(
-                                items = recentTransactions,
-                                key = { tx -> "hub_tx_${tx.id}" }
-                            ) { tx ->
-                                SwipeableHubTransactionRow(
-                                    transaction = tx,
-                                    currencyCode = strings.currencyCode,
-                                    isArabic = isArabic,
-                                    palette = palette,
-                                    isOpened = openedSwipeTxId == tx.id,
-                                    onRevealChange = { open ->
-                                        openedSwipeTxId = if (open) tx.id else if (openedSwipeTxId == tx.id) null else openedSwipeTxId
-                                    },
-                                    onEdit = { onEditTransaction(tx) },
-                                    onDelete = {
-                                        if (openedSwipeTxId == tx.id) openedSwipeTxId = null
-                                        onDeleteTransaction(tx)
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    cardsHubSheetItems(
+                        isOnline = isOnline,
+                        syncState = syncState,
+                        isSyncing = isSyncing,
+                        showSyncLoadingSkeleton = showSyncLoadingSkeleton,
+                        isArabic = isArabic,
+                        currencyCode = strings.currencyCode,
+                        font = font,
+                        palette = palette,
+                        recentTransactions = recentTransactions,
+                        openedSwipeTxId = openedSwipeTxId,
+                        onOpenedSwipeTxIdChange = { openedSwipeTxId = it },
+                        onRetrySync = onRetrySync,
+                        onQuickDeposit = onQuickDeposit,
+                        onSwitchCardsClick = { showManageCardsDialog = true },
+                        onQuickWithdraw = onQuickWithdraw,
+                        onOpenDashboard = onOpenDashboard,
+                        onEditTransaction = onEditTransaction,
+                        onDeleteTransaction = onDeleteTransaction
+                    )
                 }
             }
         }
@@ -1277,123 +929,45 @@ fun CardsHubScreen(
         if (cardAlpha > 0.02f) {
             val resolvedDeckTopDp = (deckTopOffsetDp - (with(density) { collapseAnim.value.toDp() } * 0.55f))
                 .coerceAtLeast(statusBarTopDp + 52.dp)
-            if (revealEased > 0.02f && !showSyncLoadingSkeleton) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = (resolvedDeckTopDp - 14.dp).coerceAtLeast(statusBarTopDp + 40.dp))
-                        .height(258.dp)
-                        .zIndex(1.5f)
-                        .graphicsLayer { alpha = revealEased * 0.42f }
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    activeOfficialAccent.copy(alpha = 0.55f),
-                                    activeOfficialAccent.copy(alpha = 0.14f),
-                                    Color.Transparent
-                                )
-                            )
+            CardsHubStackedDeckOverlay(
+                resolvedDeckTopDp = resolvedDeckTopDp,
+                statusBarTopDp = statusBarTopDp,
+                revealEased = revealEased,
+                revealFraction = revealFraction,
+                collapseFraction = collapseFraction,
+                cardAlpha = cardAlpha,
+                showSyncLoadingSkeleton = showSyncLoadingSkeleton,
+                activeOfficialAccent = activeOfficialAccent,
+                palette = palette,
+                pagerState = pagerState,
+                orderedSlots = orderedSlots,
+                summary = summary,
+                userSettings = userSettings,
+                bankSpec = bankSpec,
+                binancePortfolioTotalUsd = binancePortfolioTotalUsd,
+                binanceHoldingsCount = binanceHoldingsCount,
+                isArabic = isArabic,
+                isDark = isDark,
+                onDragDelta = { dy -> handleUnifiedVerticalDrag(dy) },
+                onDragSettle = { velocityY ->
+                    if (cardRevealAnim.value > 0.005f) settleCardReveal(velocityY)
+                    if (collapseAnim.value in 1f..(maxCollapsePx - 1f)) settleSheetCollapse(velocityY)
+                },
+                onFoldRequest = {
+                    isCardSettledOpen = false
+                    crossedRevealThreshold = false
+                    savedCardRevealed = false
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    scope.launch {
+                        cardRevealAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = revealSpringSpec
                         )
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = resolvedDeckTopDp)
-                    .zIndex(2f)
-                    .graphicsLayer {
-                        alpha = cardAlpha
-                        val s = 1f - collapseFraction * 0.08f
-                        scaleX = s
-                        scaleY = s
-                    },
-                contentAlignment = Alignment.TopCenter
-            ) {
-                if (showSyncLoadingSkeleton) {
-                    StackedEdahabiaCardSkeleton(
-                        revealFraction = revealFraction,
-                        palette = palette
-                    )
-                } else {
-                    StackedAuraHeroCardDeck(
-                        pagerState = pagerState,
-                        pageCount = orderedSlots.size,
-                        isArabic = isArabic,
-                        revealFraction = revealFraction,
-                        cardModelForPage = { page -> stackedModelForSlot(orderedSlots[page]) },
-                        officialCardAccentForPage = { page ->
-                            when (orderedSlots[page]) {
-                                CardHubSlot.CLASSIC -> officialClassicBorderAccent(bankSpec)
-                                CardHubSlot.VISA -> officialVisaBorderAccent(userSettings.visaCardProvider)
-                                CardHubSlot.THIRD -> if (userSettings.thirdCardEnabled) {
-                                    officialVisaBorderAccent(userSettings.thirdCardProvider)
-                                } else {
-                                    Color(0xFFF0B90B)
-                                }
-                            }
-                        },
-                        officialContentForPage = { page ->
-                            when (orderedSlots[page]) {
-                                CardHubSlot.CLASSIC -> OfficialClassicCardFace(
-                                    summary = summary,
-                                    userSettings = userSettings,
-                                    bankSpec = bankSpec,
-                                    isArabic = isArabic
-                                )
-                                CardHubSlot.VISA -> OfficialVisaCardFace(
-                                    provider = userSettings.visaCardProvider,
-                                    holderName = userSettings.visaCardHolderName,
-                                    cardNumber = userSettings.visaCardNumber,
-                                    expiry = userSettings.visaCardExpiry,
-                                    cvc = userSettings.visaCardCvc,
-                                    cardBalanceUsd = userSettings.visaCardBalance,
-                                    binancePortfolioTotalUsd = binancePortfolioTotalUsd,
-                                    binanceHoldingsCount = binanceHoldingsCount,
-                                    isArabic = isArabic,
-                                    isDark = isDark
-                                )
-                                CardHubSlot.THIRD -> if (!userSettings.thirdCardEnabled) {
-                                    OfficialAddThirdCardFace(isArabic = isArabic)
-                                } else {
-                                    OfficialVisaCardFace(
-                                        provider = userSettings.thirdCardProvider,
-                                        holderName = userSettings.thirdCardHolderName,
-                                        cardNumber = userSettings.thirdCardNumber,
-                                        expiry = userSettings.thirdCardExpiry,
-                                        cvc = userSettings.thirdCardCvc,
-                                        cardBalanceUsd = userSettings.thirdCardBalance,
-                                        binancePortfolioTotalUsd = binancePortfolioTotalUsd,
-                                        binanceHoldingsCount = binanceHoldingsCount,
-                                        isArabic = isArabic,
-                                        isDark = isDark
-                                    )
-                                }
-                            }
-                        },
-                        onDragDelta = { dy ->
-                            handleUnifiedVerticalDrag(dy)
-                        },
-                        onDragSettle = { velocityY ->
-                            if (cardRevealAnim.value > 0.005f) settleCardReveal(velocityY)
-                            if (collapseAnim.value in 1f..(maxCollapsePx - 1f)) settleSheetCollapse(velocityY)
-                        },
-                        onFoldRequest = {
-                            isCardSettledOpen = false
-                            crossedRevealThreshold = false
-                            savedCardRevealed = false
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            scope.launch {
-                                cardRevealAnim.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = revealSpringSpec
-                                )
-                            }
-                        },
-                        onCardClick = { page -> openSlotAction(orderedSlots[page]) },
-                        onCardLongPress = { page -> editSlotAction(orderedSlots[page]) }
-                    )
-                }
-            }
+                    }
+                },
+                onCardClick = { page -> openSlotAction(orderedSlots[page]) },
+                onCardLongPress = { page -> editSlotAction(orderedSlots[page]) }
+            )
         }
     }
     }

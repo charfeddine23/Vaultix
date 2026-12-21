@@ -160,7 +160,7 @@ import com.example.ui.theme.contrastInk
 import com.example.ui.theme.adaptiveContentWidth
 import kotlinx.coroutines.launch
 
-private enum class CcpFilter {
+internal enum class CcpFilter {
     ALL,
     PINNED,
     LINKED_CONTACTS,
@@ -391,163 +391,41 @@ fun CcpsScreen(
     }
 
     val ccpSearchAndFilter: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AuraPillTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                label = if (isArabic) "ابحث بالاسم، اللقب، رقم الحساب، الهوية البريدية أو الملاحظة..."
-                else "Search name, CCP, RIP, or note...",
-                leadingIcon = Icons.Default.Search,
-                trailingContent = if (searchQuery.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = if (isArabic) "مسح البحث" else "Clear search",
-                                tint = auraPalette.textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                } else null,
-                modifier = Modifier.testTag("ccp_search_input")
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GlassPill(
-                    text = if (isArabic) "الكل (${accounts.size})" else "All (${accounts.size})",
-                    isSelected = activeFilter == CcpFilter.ALL,
-                    onClick = { activeFilter = CcpFilter.ALL }
-                )
-                GlassPill(
-                    text = if (isArabic) "مثبتة ($pinnedCount)" else "Pinned ($pinnedCount)",
-                    isSelected = activeFilter == CcpFilter.PINNED,
-                    onClick = { activeFilter = CcpFilter.PINNED }
-                )
-                GlassPill(
-                    text = if (isArabic) "جهات اتصال ($linkedCount)" else "Contacts ($linkedCount)",
-                    isSelected = activeFilter == CcpFilter.LINKED_CONTACTS,
-                    onClick = { activeFilter = CcpFilter.LINKED_CONTACTS }
-                )
-                GlassPill(
-                    text = if (isArabic) "هوية بريدية ($withRipCount)" else "With RIP ($withRipCount)",
-                    isSelected = activeFilter == CcpFilter.WITH_RIP,
-                    onClick = { activeFilter = CcpFilter.WITH_RIP }
-                )
-                if (expandedCcpIds.isNotEmpty()) {
-                    GlassPill(
-                        text = if (isArabic) "طي الكل (${expandedCcpIds.size})" else "Collapse (${expandedCcpIds.size})",
-                        isSelected = false,
-                        onClick = onCollapseAllCcps
-                    )
-                }
-            }
-        }
+        CcpSearchAndFilterBar(
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            activeFilter = activeFilter,
+            onSelectFilter = { activeFilter = it },
+            totalCount = accounts.size,
+            pinnedCount = pinnedCount,
+            linkedCount = linkedCount,
+            withRipCount = withRipCount,
+            expandedCount = expandedCcpIds.size,
+            onCollapseAll = onCollapseAllCcps,
+            isArabic = isArabic
+        )
     }
 
     val quickActionsRow: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val canAdd = accounts.size < HubVaultCodec.MAX_CCP_PROFILES
-            Surface(
-                onClick = {
-                    if (canAdd) {
-                        onSelectCcpForActions(null)
-                        editingAccount = null
-                        showAddOrEditDialog = true
-                    }
-                },
-                shape = CircleShape,
-                color = if (canAdd) hubPalette.actionPillBg else hubPalette.actionPillBg.copy(alpha = 0.5f),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("add_ccp_button")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        tint = hubPalette.linkViolet,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isArabic) "إضافة حساب" else "Add Profile",
-                        color = hubPalette.actionPillContent,
-                        fontFamily = font,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+        CcpQuickActionsBar(
+            totalCount = accounts.size,
+            linkedCount = linkedCount,
+            activeFilter = activeFilter,
+            hubPalette = hubPalette,
+            font = font,
+            isArabic = isArabic,
+            onAddClick = {
+                onSelectCcpForActions(null)
+                editingAccount = null
+                showAddOrEditDialog = true
+            },
+            onTogglePinnedFilter = {
+                activeFilter = if (activeFilter == CcpFilter.PINNED) CcpFilter.ALL else CcpFilter.PINNED
+            },
+            onToggleContactsFilter = {
+                activeFilter = if (activeFilter == CcpFilter.LINKED_CONTACTS) CcpFilter.ALL else CcpFilter.LINKED_CONTACTS
             }
-
-            Surface(
-                onClick = {
-                    activeFilter = if (activeFilter == CcpFilter.PINNED) CcpFilter.ALL else CcpFilter.PINNED
-                },
-                shape = CircleShape,
-                color = if (activeFilter == CcpFilter.PINNED) hubPalette.linkViolet.copy(alpha = 0.16f) else hubPalette.actionPillBg,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.PushPin,
-                        contentDescription = if (isArabic) "المثبتة" else "Pinned filter",
-                        tint = if (activeFilter == CcpFilter.PINNED) hubPalette.linkViolet else hubPalette.actionPillContent,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-
-            Surface(
-                onClick = {
-                    activeFilter = if (activeFilter == CcpFilter.LINKED_CONTACTS) CcpFilter.ALL else CcpFilter.LINKED_CONTACTS
-                },
-                shape = CircleShape,
-                color = if (activeFilter == CcpFilter.LINKED_CONTACTS) colors.adaptiveCyan.copy(alpha = 0.16f) else hubPalette.actionPillBg,
-                modifier = Modifier
-                    .weight(0.95f)
-                    .height(48.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ContactPhone,
-                        contentDescription = null,
-                        tint = if (linkedCount > 0) colors.adaptiveCyan else hubPalette.actionPillContent,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isArabic) "جهات ($linkedCount)" else "Contacts ($linkedCount)",
-                        color = hubPalette.actionPillContent,
-                        fontFamily = font,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+        )
     }
 
     AuraUnifiedHubScaffold(
@@ -904,88 +782,21 @@ fun CcpsScreen(
                             )
                         }
                     } else {
-                        items(filteredAccounts, key = { it.id }) { acc ->
-                            val isExpanded = acc.id in expandedCcpIds
-                            val isDigitsVisible = !isStealth && (acc.id !in hiddenCcpIds)
-                            val isSelected = selectedCcpId == acc.id
-                            Box(
-                                modifier = Modifier.animateItem(
-                                    placementSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = 380f
-                                    )
-                                )
-                            ) {
-                                CcpAccountCard(
-                                    account = acc,
-                                    isExpanded = isExpanded,
-                                    isSelected = isSelected,
-                                    isDigitsVisible = isDigitsVisible,
-                                    isStealth = isStealth,
-                                    isArabic = isArabic,
-                                    onToggleExpand = {
-                                        if (selectedCcpId != null) {
-                                            onSelectCcpForActions(if (isSelected) null else acc.id)
-                                        } else {
-                                            onToggleExpandCcp(acc.id)
-                                        }
-                                    },
-                                    onToggleDigitsVisibility = { onToggleHideCcp(acc.id) },
-                                    onTogglePin = { onTogglePinCcpAccount(acc.id) },
-                                    onHoldActions = {
-                                        onSelectCcpForActions(if (isSelected) null else acc.id)
-                                    },
-                                    onCopyName = {
-                                        copyText(
-                                            label = "Name",
-                                            text = acc.displayFullName,
-                                            toastMessage = if (isArabic) "تم نسخ الاسم: ${acc.displayFullName}" else "Name copied ✓"
-                                        )
-                                    },
-                                    onCopyCcp = {
-                                        val value = if (acc.ccpKey.isNotBlank()) "${acc.ccpNumber} ${acc.ccpKey}" else acc.ccpNumber
-                                        copyText(
-                                            label = "CCP",
-                                            text = value,
-                                            toastMessage = if (isArabic) "تم نسخ رقم الحساب والمفتاح ✓" else "CCP & Clé copied ✓"
-                                        )
-                                    },
-                                    onCopyRip = {
-                                        copyText(
-                                            label = "RIP",
-                                            text = acc.ripFull,
-                                            toastMessage = if (isArabic) "تم نسخ الهوية البريدية ✓" else "RIP copied ✓"
-                                        )
-                                    },
-                                    onCopyPhone = {
-                                        if (acc.contactPhone.isNotBlank()) {
-                                            copyText(
-                                                label = "Phone",
-                                                text = acc.contactPhone,
-                                                toastMessage = if (isArabic) "تم نسخ رقم الهاتف ✓" else "Phone copied ✓"
-                                            )
-                                        }
-                                    },
-                                    onCopyAll = {
-                                        val fullBlock = buildString {
-                                            append(acc.displayFullName)
-                                            if (acc.ccpNumber.isNotBlank()) {
-                                                append("\nCCP: ${acc.ccpNumber}")
-                                                if (acc.ccpKey.isNotBlank()) append(" | Clé: ${acc.ccpKey}")
-                                            }
-                                            if (acc.ripFull.isNotBlank()) append("\nRIP: ${acc.ripFull}")
-                                            if (acc.contactPhone.isNotBlank()) append("\nTel: ${acc.contactPhone}")
-                                            if (acc.agencyNote.isNotBlank()) append("\nNote: ${acc.agencyNote}")
-                                        }
-                                        copyText(
-                                            label = "CCP Profile",
-                                            text = fullBlock,
-                                            toastMessage = if (isArabic) "تم نسخ جميع معطيات الملف ✓" else "All profile data copied ✓"
-                                        )
-                                    }
-                                )
-                            }
-                        }
+                        ccpAccountListItems(
+                            emptyKey = "ccp_empty_tablet_unused",
+                            accountsEmpty = accounts.isEmpty(),
+                            filteredAccounts = filteredAccounts,
+                            expandedCcpIds = expandedCcpIds,
+                            hiddenCcpIds = hiddenCcpIds,
+                            selectedCcpId = selectedCcpId,
+                            isStealth = isStealth,
+                            isArabic = isArabic,
+                            onSelectCcpForActions = onSelectCcpForActions,
+                            onToggleExpandCcp = onToggleExpandCcp,
+                            onToggleHideCcp = onToggleHideCcp,
+                            onTogglePinCcpAccount = onTogglePinCcpAccount,
+                            copyText = ::copyText
+                        )
                     }
                 }
             }
@@ -1006,109 +817,21 @@ fun CcpsScreen(
                 if (accounts.isNotEmpty()) {
                     item(key = "ccp_search") { ccpSearchAndFilter() }
                 }
-                if (filteredAccounts.isEmpty()) {
-                    item(key = "ccp_empty") {
-                        LiquidEmptyStateCard(
-                            title = if (accounts.isEmpty()) {
-                                if (isArabic) "لا توجد حسابات بريدية محفوظة" else "No saved CCP profiles"
-                            } else {
-                                if (isArabic) "لا توجد نتائج مطابقة" else "No matching profiles"
-                            },
-                            description = if (accounts.isEmpty()) {
-                                if (isArabic) "أضف حتى 1000 شخص (الاسم، ربط بجهة اتصال، الحساب البريدي والمفتاح، والهوية البريدية) مع تحوّل تلقائي فخم لشكل ولون كل وعاء."
-                                else "Store up to 1,000 CCP & RIP profiles with app-themed animated cards, linked contacts, and one-tap copy."
-                            } else {
-                                if (isArabic) "جرّب تغيير التصفية أو البحث باسم آخر."
-                                else "Adjust your filter or search terms."
-                            },
-                            icon = Icons.Default.AccountBalance,
-                            iconColor = colors.adaptiveCyan
-                        )
-                    }
-                } else {
-                    items(filteredAccounts, key = { it.id }) { acc ->
-                        val isExpanded = acc.id in expandedCcpIds
-                        val isDigitsVisible = !isStealth && (acc.id !in hiddenCcpIds)
-                        val isSelected = selectedCcpId == acc.id
-                        Box(
-                            modifier = Modifier.animateItem(
-                                placementSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = 380f
-                                )
-                            )
-                        ) {
-                            CcpAccountCard(
-                                account = acc,
-                                isExpanded = isExpanded,
-                                isSelected = isSelected,
-                                isDigitsVisible = isDigitsVisible,
-                                isStealth = isStealth,
-                                isArabic = isArabic,
-                                onToggleExpand = {
-                                    if (selectedCcpId != null) {
-                                        onSelectCcpForActions(if (isSelected) null else acc.id)
-                                    } else {
-                                        onToggleExpandCcp(acc.id)
-                                    }
-                                },
-                                onToggleDigitsVisibility = { onToggleHideCcp(acc.id) },
-                                onTogglePin = { onTogglePinCcpAccount(acc.id) },
-                                onHoldActions = {
-                                    onSelectCcpForActions(if (isSelected) null else acc.id)
-                                },
-                                onCopyName = {
-                                    copyText(
-                                        label = "Name",
-                                        text = acc.displayFullName,
-                                        toastMessage = if (isArabic) "تم نسخ الاسم: ${acc.displayFullName}" else "Name copied ✓"
-                                    )
-                                },
-                                onCopyCcp = {
-                                    val value = if (acc.ccpKey.isNotBlank()) "${acc.ccpNumber} ${acc.ccpKey}" else acc.ccpNumber
-                                    copyText(
-                                        label = "CCP",
-                                        text = value,
-                                        toastMessage = if (isArabic) "تم نسخ رقم الحساب والمفتاح ✓" else "CCP & Clé copied ✓"
-                                    )
-                                },
-                                onCopyRip = {
-                                    copyText(
-                                        label = "RIP",
-                                        text = acc.ripFull,
-                                        toastMessage = if (isArabic) "تم نسخ الهوية البريدية ✓" else "RIP copied ✓"
-                                    )
-                                },
-                                onCopyPhone = {
-                                    if (acc.contactPhone.isNotBlank()) {
-                                        copyText(
-                                            label = "Phone",
-                                            text = acc.contactPhone,
-                                            toastMessage = if (isArabic) "تم نسخ رقم الهاتف ✓" else "Phone copied ✓"
-                                        )
-                                    }
-                                },
-                                onCopyAll = {
-                                    val fullBlock = buildString {
-                                        append(acc.displayFullName)
-                                        if (acc.ccpNumber.isNotBlank()) {
-                                            append("\nCCP: ${acc.ccpNumber}")
-                                            if (acc.ccpKey.isNotBlank()) append(" | Clé: ${acc.ccpKey}")
-                                        }
-                                        if (acc.ripFull.isNotBlank()) append("\nRIP: ${acc.ripFull}")
-                                        if (acc.contactPhone.isNotBlank()) append("\nTel: ${acc.contactPhone}")
-                                        if (acc.agencyNote.isNotBlank()) append("\nNote: ${acc.agencyNote}")
-                                    }
-                                    copyText(
-                                        label = "CCP Profile",
-                                        text = fullBlock,
-                                        toastMessage = if (isArabic) "تم نسخ جميع معطيات الملف ✓" else "All profile data copied ✓"
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
+                ccpAccountListItems(
+                    emptyKey = "ccp_empty",
+                    accountsEmpty = accounts.isEmpty(),
+                    filteredAccounts = filteredAccounts,
+                    expandedCcpIds = expandedCcpIds,
+                    hiddenCcpIds = hiddenCcpIds,
+                    selectedCcpId = selectedCcpId,
+                    isStealth = isStealth,
+                    isArabic = isArabic,
+                    onSelectCcpForActions = onSelectCcpForActions,
+                    onToggleExpandCcp = onToggleExpandCcp,
+                    onToggleHideCcp = onToggleHideCcp,
+                    onTogglePinCcpAccount = onTogglePinCcpAccount,
+                    copyText = ::copyText
+                )
             }
         }
     }
