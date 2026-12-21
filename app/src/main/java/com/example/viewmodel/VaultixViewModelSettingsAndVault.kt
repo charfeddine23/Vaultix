@@ -742,8 +742,52 @@ fun VaultixViewModel.setSavingsGoal(goalAmount: Double) {
     prefsManager.updateSettings(commitSync = true) { it.copy(savingsGoalAmount = safe) }
 }
 
-fun VaultixViewModel.clearSavingsHistory() {
-    prefsManager.updateSettings(commitSync = true) { it.copy(savingsHistoryJson = "[]") }
+fun VaultixViewModel.deleteSavingsMovement(entryId: String) {
+    if (entryId.isBlank()) return
+    val isAr = settings.value.language == "ar"
+    var removedEntry: SavingsMovementEntry? = null
+    prefsManager.updateSettings(commitSync = true) { current ->
+        val (removed, updatedJson) = SavingsHistoryCodec.removeById(current.savingsHistoryJson, entryId)
+        if (removed == null) return@updateSettings current
+        removedEntry = removed
+        val amount = removed.amount.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+        val (newWalletBalance, newExternalBalance) = when (removed.type) {
+            SavingsMovementType.DEPOSIT -> {
+                val updatedWallet = (current.savingsWalletBalance - amount).coerceAtLeast(0.0)
+                val updatedExternal = if (removed.fromExternal) {
+                    (current.savingsExternalBalance.coerceAtLeast(0.0) - amount).coerceAtLeast(0.0)
+                } else {
+                    current.savingsExternalBalance.coerceAtLeast(0.0)
+                }
+                updatedWallet to updatedExternal
+            }
+            SavingsMovementType.WITHDRAW,
+            SavingsMovementType.SPEND -> {
+                val updatedWallet = current.savingsWalletBalance + amount
+                updatedWallet to current.savingsExternalBalance.coerceAtLeast(0.0)
+            }
+        }
+        current.copy(
+            savingsWalletBalance = newWalletBalance,
+            savingsExternalBalance = newExternalBalance,
+            savingsHistoryJson = updatedJson
+        )
+    }
+    val removed = removedEntry ?: return
+    viewModelScope.launch {
+        val message = when (removed.type) {
+            SavingsMovementType.DEPOSIT -> {
+                if (isAr) "تم حذف الرصيد وخصم ${formatDzdAmount(removed.amount)} دج من مجموع الادخار ✓"
+                else "Deleted entry and subtracted ${formatDzdAmount(removed.amount)} DZD from savings total ✓"
+            }
+            SavingsMovementType.WITHDRAW,
+            SavingsMovementType.SPEND -> {
+                if (isAr) "تم حذف الحركة وإرجاع ${formatDzdAmount(removed.amount)} دج إلى مجموع الادخار ✓"
+                else "Deleted movement and restored ${formatDzdAmount(removed.amount)} DZD to savings total ✓"
+            }
+        }
+        _toastEvent.emit(message)
+    }
 }
 
 // Keep vault aliases for dashboard compatibility

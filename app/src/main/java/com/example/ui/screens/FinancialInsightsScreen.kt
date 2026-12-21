@@ -64,7 +64,7 @@ fun FinancialInsightsScreen(
     onWithdrawFromSavings: (Double) -> Unit = {},
     onSpendFromSavings: (Double, String, String, String) -> Unit = { _, _, _, _ -> },
     onSetSavingsGoal: (Double) -> Unit = {},
-    onClearSavingsHistory: () -> Unit = {},
+    onDeleteSavingsEntry: (String) -> Unit = {},
     onToggleIncludeAssets: (Boolean) -> Unit = {},
     onOpenAssetsScreen: () -> Unit = {},
     onSyncEverythingOnEnter: () -> Unit = {},
@@ -176,7 +176,7 @@ fun FinancialInsightsScreen(
                             currencyCode = strings.currencyCode,
                             isArabic = isArabic,
                             isStealth = isStealth,
-                            onClearHistory = onClearSavingsHistory
+                            onDeleteEntry = onDeleteSavingsEntry
                         )
                     }
 
@@ -237,7 +237,7 @@ fun FinancialInsightsScreen(
                         currencyCode = strings.currencyCode,
                         isArabic = isArabic,
                         isStealth = isStealth,
-                        onClearHistory = onClearSavingsHistory
+                        onDeleteEntry = onDeleteSavingsEntry
                     )
                 }
 

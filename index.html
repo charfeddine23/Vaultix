@@ -5839,16 +5839,19 @@
             </div>
             ${S.savingsHistory.length ? `
               <div class="list-stack">
-                ${(S.insightsShowAllHistory ? S.savingsHistory : S.savingsHistory.slice(0, 20)).map((h) => `
+                ${(S.insightsShowAllHistory ? S.savingsHistory : S.savingsHistory.slice(0, 20)).map((h, idx) => `
                   <div class="tx-row">
-                    <div style="display:flex;align-items:center;gap:10px;">
-                      <div class="kpi-ic" style="width:36px;height:36px;border-radius:11px;background:color-mix(in srgb,${h.fromExternal ? "var(--secondary)" : h.type === "DEPOSIT" ? "var(--success)" : "var(--warning)"} 16%,transparent);color:${h.fromExternal ? "var(--secondary)" : h.type === "DEPOSIT" ? "var(--success)" : "var(--warning)"};">${svgIcon(h.type === "DEPOSIT" ? "trending-up" : "trending-down", 15)}</div>
-                      <div>
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                      <div class="kpi-ic" style="width:36px;height:36px;border-radius:11px;flex-shrink:0;background:color-mix(in srgb,${h.fromExternal ? "var(--secondary)" : h.type === "DEPOSIT" ? "var(--success)" : "var(--warning)"} 16%,transparent);color:${h.fromExternal ? "var(--secondary)" : h.type === "DEPOSIT" ? "var(--success)" : "var(--warning)"};">${svgIcon(h.type === "DEPOSIT" ? "trending-up" : "trending-down", 15)}</div>
+                      <div style="min-width:0;">
                         <div style="font-weight:700;font-size:13.5px;">${esc(h.title || h.type || "DEPOSIT")}${h.fromExternal ? ` <span class="badge" style="font-size:10.5px;padding:2px 7px;margin-inline-start:6px;">${tr("Outside Wallet", "من خارج المحفظة")}</span>` : ""}${h.note ? ` • ${esc(h.note)}` : ""}</div>
                         <div style="font-size:11.5px;color:var(--text-muted);">${fmtDateTime(h.dateMillis || h.timestampMillis)}</div>
                       </div>
                     </div>
-                    <div class="tabular-nums" style="font-weight:800;color:${h.fromExternal ? "var(--secondary)" : h.type === "DEPOSIT" ? "var(--success)" : "var(--warning)"};">${maskStealth(esc(fmtDzd(h.amount)))}</div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                      <div class="tabular-nums" style="font-weight:800;color:${h.fromExternal ? "var(--secondary)" : h.type === "DEPOSIT" ? "var(--success)" : "var(--warning)"};">${maskStealth(esc(fmtDzd(h.amount)))}</div>
+                      <button class="icon-btn" style="width:32px;height:32px;border-radius:10px;color:var(--error);" data-action="delete-savings-entry" data-id="${esc(h.id || "")}" data-idx="${idx}" title="${esc(tr("Delete entry", "حذف الحركة"))}" aria-label="${esc(tr("Delete entry", "حذف الحركة"))}">${svgIcon("trash", 14)}</button>
+                    </div>
                   </div>
                 `).join("")}
               </div>
@@ -7851,6 +7854,54 @@
         S.insightsShowAllHistory = !S.insightsShowAllHistory;
         saveDisplayContainerState();
         render(); return;
+      }
+      if (act === "delete-savings-entry") {
+        const entryId = actEl.dataset.id || "";
+        const entryIdx = Number(actEl.dataset.idx);
+        const foundIdx = entryId
+          ? S.savingsHistory.findIndex((h) => h && h.id === entryId)
+          : (Number.isInteger(entryIdx) && entryIdx >= 0 && entryIdx < S.savingsHistory.length ? entryIdx : -1);
+        if (foundIdx < 0) return;
+        const target = S.savingsHistory[foundIdx];
+        const amt = Number(target.amount || 0);
+        const isDeposit = (target.type || "DEPOSIT") === "DEPOSIT";
+        const fmtAmt = fmtDzd(amt);
+        const msg = isDeposit
+          ? tr(
+              `This entry will be deleted and ${fmtAmt} will be subtracted from your savings total.`,
+              `سيتم حذف هذه الحركة وخصم ${fmtAmt} من مجموع الادخار.`
+            )
+          : tr(
+              `This entry will be deleted and ${fmtAmt} will be restored to your savings total.`,
+              `سيتم حذف هذه الحركة وإرجاع ${fmtAmt} إلى مجموع الادخار.`
+            );
+        openConfirmModal(tr("Delete Savings Entry?", "حذف حركة الادخار؟"), msg, async () => {
+          const removeIdx = entryId
+            ? S.savingsHistory.findIndex((h) => h && h.id === entryId)
+            : foundIdx;
+          if (removeIdx < 0 || removeIdx >= S.savingsHistory.length) return;
+          const removed = S.savingsHistory.splice(removeIdx, 1)[0];
+          const rAmt = Number(removed.amount || 0);
+          if (Number.isFinite(rAmt) && rAmt > 0) {
+            if ((removed.type || "DEPOSIT") === "DEPOSIT") {
+              S.primary.savingsWalletBalance = Math.max(0, Number(S.primary.savingsWalletBalance || 0) - rAmt);
+              if (removed.fromExternal) {
+                S.primary.savingsExternalBalance = Math.max(0, Number(S.primary.savingsExternalBalance || 0) - rAmt);
+              }
+            } else {
+              S.primary.savingsWalletBalance = Number(S.primary.savingsWalletBalance || 0) + rAmt;
+            }
+          }
+          S.primary.savingsHistoryJson = JSON.stringify(S.savingsHistory);
+          await pushPrimarySettings();
+          showToast(
+            (removed.type || "DEPOSIT") === "DEPOSIT"
+              ? tr(`Deleted entry and subtracted ${fmtDzd(rAmt)} from savings total ✓`, `تم حذف الرصيد وخصم ${fmtDzd(rAmt)} من مجموع الادخار ✓`)
+              : tr(`Deleted movement and restored ${fmtDzd(rAmt)} to savings total ✓`, `تم حذف الحركة وإرجاع ${fmtDzd(rAmt)} إلى مجموع الادخار ✓`)
+          );
+          render();
+        });
+        return;
       }
       if (act === "toggle-sms-archive-all") {
         S.smsShowAllArchive = !S.smsShowAllArchive;

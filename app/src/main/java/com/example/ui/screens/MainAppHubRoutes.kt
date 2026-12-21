@@ -452,7 +452,7 @@ internal fun MainAppHubAndInnerRouteContent(
                 viewModel.spendFromSavings(amount, title, category, note)
             },
             onSetSavingsGoal = { viewModel.setSavingsGoal(it) },
-            onClearSavingsHistory = { viewModel.clearSavingsHistory() },
+            onDeleteSavingsEntry = { entryId -> viewModel.deleteSavingsMovement(entryId) },
             onToggleIncludeAssets = { enabled -> viewModel.setIncludeAssetsInSavingsTotal(enabled) },
             onOpenAssetsScreen = { onNavigateRoute("assets_vault") },
             onSyncEverythingOnEnter = { viewModel.syncEverythingOnAssetsSavingEnter(context) }

@@ -75,4 +75,13 @@ object SavingsHistoryCodec {
         val current = parse(existingJson)
         return encode(listOf(entry) + current)
     }
+
+    fun removeById(existingJson: String, entryId: String): Pair<SavingsMovementEntry?, String> {
+        val current = parse(existingJson)
+        val idx = current.indexOfFirst { it.id == entryId }
+        if (idx < 0) return null to existingJson
+        val removed = current[idx]
+        val remaining = current.filterIndexed { index, _ -> index != idx }
+        return removed to encode(remaining)
+    }
 }

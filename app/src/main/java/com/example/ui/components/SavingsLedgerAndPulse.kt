@@ -24,14 +24,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,7 +83,7 @@ fun SavingsLedgerPulseSection(
     currencyCode: String,
     isArabic: Boolean,
     isStealth: Boolean,
-    onClearHistory: () -> Unit,
+    onDeleteEntry: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -137,7 +140,7 @@ fun SavingsLedgerPulseSection(
                     currencyCode = currencyCode,
                     isArabic = isArabic,
                     isStealth = isStealth,
-                    onClearHistory = onClearHistory
+                    onDeleteEntry = onDeleteEntry
                 )
                 SavingsBottomView.PULSE -> SavingsPulseSection(
                     summary = summary,
@@ -214,7 +217,7 @@ fun SavingsActivityLedgerCard(
     currencyCode: String,
     isArabic: Boolean,
     isStealth: Boolean,
-    onClearHistory: () -> Unit,
+    onDeleteEntry: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -225,6 +228,7 @@ fun SavingsActivityLedgerCard(
     var showAll by remember(realmKey) {
         mutableStateOf(VaultDisplayStateStore.getSavingsLedgerShowAll(context, realmKey))
     }
+    var pendingDeleteEntry by remember { mutableStateOf<SavingsMovementEntry?>(null) }
     LaunchedEffect(realmKey, showAll) {
         if (realmKey.isNotEmpty()) VaultDisplayStateStore.setSavingsLedgerShowAll(context, realmKey, showAll)
     }
@@ -291,35 +295,6 @@ fun SavingsActivityLedgerCard(
                         )
                     }
                 }
-
-                if (entries.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(colors.glassSurface)
-                            .border(1.dp, colors.glassBorderSubtle, RoundedCornerShape(50))
-                            .clickable(onClick = onClearHistory)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = if (isArabic) "مسح السجل" else "Clear History",
-                                tint = colors.textMuted,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isArabic) "مسح" else "Clear",
-                                color = colors.textMuted,
-                                fontSize = typo.caption,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
             }
 
             if (entries.isEmpty()) {
@@ -351,7 +326,8 @@ fun SavingsActivityLedgerCard(
                         formattedDate = isolateLtr(dateFormatter.format(Date(entry.timestampMillis))),
                         currencyCode = currencyCode,
                         isArabic = isArabic,
-                        isStealth = isStealth
+                        isStealth = isStealth,
+                        onDeleteClick = { pendingDeleteEntry = entry }
                     )
                     if (index < displayedEntries.lastIndex) {
                         HorizontalDivider(
@@ -388,6 +364,64 @@ fun SavingsActivityLedgerCard(
             }
         }
     }
+
+    val targetDelete = pendingDeleteEntry
+    if (targetDelete != null) {
+        val formattedAmt = isolateLtr(formatDzd(targetDelete.amount, currencyCode, false))
+        val isDeposit = targetDelete.type == SavingsMovementType.DEPOSIT
+        AlertDialog(
+            onDismissRequest = { pendingDeleteEntry = null },
+            containerColor = colors.bgStart,
+            title = {
+                Text(
+                    text = if (isArabic) "حذف حركة الادخار؟" else "Delete Savings Entry?",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (isDeposit) {
+                        if (isArabic) {
+                            "سيتم حذف هذه الحركة وخصم $formattedAmt من مجموع الادخار."
+                        } else {
+                            "This entry will be deleted and $formattedAmt will be subtracted from your savings total."
+                        }
+                    } else {
+                        if (isArabic) {
+                            "سيتم حذف هذه الحركة وإرجاع $formattedAmt إلى مجموع الادخار."
+                        } else {
+                            "This entry will be deleted and $formattedAmt will be restored to your savings total."
+                        }
+                    },
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteEntry(targetDelete.id)
+                        pendingDeleteEntry = null
+                    },
+                    modifier = Modifier.testTag("confirm_delete_savings_entry_button")
+                ) {
+                    Text(
+                        text = if (isArabic) "حذف" else "Delete",
+                        color = colors.errorColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteEntry = null }) {
+                    Text(
+                        text = if (isArabic) "إلغاء" else "Cancel",
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -396,7 +430,8 @@ private fun SavingsMovementRow(
     formattedDate: String,
     currencyCode: String,
     isArabic: Boolean,
-    isStealth: Boolean
+    isStealth: Boolean,
+    onDeleteClick: () -> Unit
 ) {
     val colors = LiquidGlassTheme.colors
     val dimens = LocalAdaptiveDimens.current
@@ -483,6 +518,17 @@ private fun SavingsMovementRow(
             style = TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1
         )
+        IconButton(
+            onClick = onDeleteClick,
+            modifier = Modifier.testTag("delete_savings_entry_${entry.id}")
+        ) {
+            Icon(
+                imageVector = Icons.Default.DeleteOutline,
+                contentDescription = if (isArabic) "حذف الحركة" else "Delete savings entry",
+                tint = colors.errorColor.copy(alpha = 0.85f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
