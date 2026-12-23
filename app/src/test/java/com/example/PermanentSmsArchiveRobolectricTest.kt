@@ -25,7 +25,7 @@ import android.app.Application
 import com.example.data.PreferencesManager
 import com.example.ui.i18n.ArabicStrings
 import com.example.ui.i18n.EnglishStrings
-import com.example.viewmodel.VaultixViewModel
+import com.example.viewmodel.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -265,7 +265,7 @@ class PermanentSmsArchiveRobolectricTest {
         assertEquals(com.example.data.SavingsMovementType.DEPOSIT, history[2].type)
         assertEquals(25000.0, history[2].amount, 0.01)
 
-        vm.clearSavingsHistory()
+        history.forEach { vm.deleteSavingsMovement(it.id) }
         assertEquals("[]", vm.settings.value.savingsHistoryJson)
     }
 

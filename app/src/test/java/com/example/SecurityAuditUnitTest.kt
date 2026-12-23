@@ -7,6 +7,7 @@ import com.example.data.TransactionEntity
 import com.example.data.TransactionType
 import com.example.security.VaultCryptoManager
 import com.example.update.AppUpdateManager
+import com.example.viewmodel.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
