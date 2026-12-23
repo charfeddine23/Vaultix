@@ -291,8 +291,9 @@ internal fun applyCloudVaultSettingsSafely(
             ?: current.processedSmsKeysJson,
         smsSyncBaselineTimestampMillis = cloudSmsSync?.smsSyncBaselineTimestampMillis?.coerceAtLeast(0L)
             ?: current.smsSyncBaselineTimestampMillis,
-        latestSmsBalanceAmount = cloudSmsSync?.latestSmsBalanceAmount?.takeIf { it.isFinite() && it >= -1.0 }
-            ?: current.latestSmsBalanceAmount,
+        latestSmsBalanceAmount = cloudSmsSync?.latestSmsBalanceAmount?.takeIf {
+            it.isFinite() && (cloudSmsSync.latestSmsBalanceUpdatedAt > 0L || it >= 0.0)
+        } ?: current.latestSmsBalanceAmount,
         latestSmsBalanceUpdatedAt = cloudSmsSync?.latestSmsBalanceUpdatedAt?.coerceAtLeast(0L)
             ?: current.latestSmsBalanceUpdatedAt,
         smsBalanceHistoryJson = cloudSmsSync?.smsBalanceHistoryJson?.ifBlank { null }

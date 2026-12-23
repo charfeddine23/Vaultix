@@ -14,7 +14,7 @@ import kotlin.math.abs
 
 object SquareMarketFetcher {
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        com.example.network.SharedHttpClient.newClientBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
             .build()

@@ -130,7 +130,7 @@ internal suspend fun VaultixCloudRepository.pushSmsSyncSettings(
             "processedSmsKeysJson" to boundedJson(settings.processedSmsKeysJson, 100_000, "[]"),
             "smsSyncBaselineTimestampMillis" to settings.smsSyncBaselineTimestampMillis.coerceAtLeast(0L),
             "latestSmsBalanceAmount" to settings.latestSmsBalanceAmount.let {
-                if (it.isFinite() && it >= -1.0) it else -1.0
+                if (it.isFinite()) it.coerceAtLeast(-1_000_000_000.0) else -1.0
             },
             "latestSmsBalanceUpdatedAt" to settings.latestSmsBalanceUpdatedAt.coerceAtLeast(0L),
             "smsBalanceHistoryJson" to boundedJson(settings.smsBalanceHistoryJson, 180_000, "[]"),
@@ -206,7 +206,7 @@ internal suspend fun VaultixCloudRepository.pushArchivedSms(
             put("receivedAtMillis", sms.receivedAtMillis.coerceAtLeast(0L))
             put("capturedAtMillis", sms.capturedAtMillis.coerceAtLeast(0L))
             put("captureSource", sms.captureSource.ifBlank { "INBOX" }.take(32))
-            sms.extractedBalance?.takeIf { it.isFinite() && it >= 0.0 }?.let {
+            sms.extractedBalance?.takeIf { it.isFinite() && it >= -1_000_000_000.0 }?.let {
                 put("extractedBalance", it)
             }
             sms.extractedTxAmount?.takeIf { it.isFinite() && it >= 0.0 }?.let {

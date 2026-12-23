@@ -258,7 +258,7 @@ service cloud.firestore {
              data.pendingSmsSuggestionsJson is string && data.pendingSmsSuggestionsJson.size() <= 180000 &&
              data.processedSmsKeysJson is string && data.processedSmsKeysJson.size() <= 100000 &&
              data.smsSyncBaselineTimestampMillis is int && data.smsSyncBaselineTimestampMillis >= 0 &&
-             data.latestSmsBalanceAmount is number && data.latestSmsBalanceAmount >= -1 &&
+             data.latestSmsBalanceAmount is number && data.latestSmsBalanceAmount >= -1000000000 &&
              data.latestSmsBalanceUpdatedAt is int && data.latestSmsBalanceUpdatedAt >= 0 &&
              data.smsBalanceHistoryJson is string && data.smsBalanceHistoryJson.size() <= 180000 &&
              data.detectedSmsTaxesJson is string && data.detectedSmsTaxesJson.size() <= 100000 &&
@@ -290,7 +290,7 @@ service cloud.firestore {
              data.receivedAtMillis is int && data.receivedAtMillis >= 0 &&
              data.capturedAtMillis is int && data.capturedAtMillis >= 0 &&
              data.captureSource is string && data.captureSource.size() >= 1 && data.captureSource.size() <= 32 &&
-             (!('extractedBalance' in data) || (data.extractedBalance is number && data.extractedBalance >= 0)) &&
+             (!('extractedBalance' in data) || (data.extractedBalance is number && data.extractedBalance >= -1000000000)) &&
              (!('extractedTxAmount' in data) || (data.extractedTxAmount is number && data.extractedTxAmount >= 0)) &&
              (!('extractedExpense' in data) || data.extractedExpense is bool) &&
              data.hasExplicitFeeKeyword is bool &&
@@ -499,6 +499,17 @@ service cloud.firestore {
                            'liquidGlassRefractionCurve', 'liquidGlassChromaticDispersion', 'liquidGlassSpecularStrength',
                            'liquidGlassTintAlpha', 'liquidGlassAccentGlowAlpha',
                            'lastBackupTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         request.resource.data.keys().hasAll([
+                           'userId', 'salaryAmount', 'salaryPayday', 'salaryEmployer', 'salaryAutoCredit',
+                           'savingsWalletBalance', 'savingsGoalAmount', 'savingsHistoryJson',
+                           'includeAssetsInSavingsTotal', 'goldAssetHoldingsJson', 'binanceHoldingsJson',
+                           'cardHubOrderJson', 'classicCardBankStyle', 'classicCardHolderName',
+                           'classicCardExpiry', 'visaCardProvider', 'visaCardHolderName', 'visaCardExpiry',
+                           'thirdCardEnabled', 'thirdCardProvider', 'thirdCardHolderName', 'thirdCardExpiry',
+                           'language', 'themeMode', 'designStyle', 'stealthMode',
+                           'breathingGlowEnabled', 'screenshotProtectionEnabled',
+                           'createdAt', 'updatedAt'
                          ]) &&
                          isValidPrimaryCore(request.resource.data, userId) &&
                          isValidPrimaryPrefs(request.resource.data) &&

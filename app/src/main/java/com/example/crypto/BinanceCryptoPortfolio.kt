@@ -394,7 +394,7 @@ object BinanceCryptoCodec {
 
 object BinanceMarketPriceFetcher {
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        com.example.network.SharedHttpClient.newClientBuilder()
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .build()

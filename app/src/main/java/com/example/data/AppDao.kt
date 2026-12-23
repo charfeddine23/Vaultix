@@ -26,6 +26,9 @@ interface AppDao {
     @Delete
     suspend fun deleteTransaction(transaction: TransactionEntity)
 
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteTransactionById(id: Long): Int
+
     @Query("DELETE FROM transactions")
     suspend fun clearAllTransactions()
 

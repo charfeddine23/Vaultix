@@ -17,7 +17,8 @@ data class SavingsMovementEntry(
     val title: String = "",
     val note: String = "",
     val timestampMillis: Long = System.currentTimeMillis(),
-    val fromExternal: Boolean = false
+    val fromExternal: Boolean = false,
+    val linkedTransactionId: Long? = null
 )
 
 object SavingsHistoryCodec {
@@ -43,7 +44,8 @@ object SavingsHistoryCodec {
                         title = obj.optString("title", ""),
                         note = obj.optString("note", ""),
                         timestampMillis = obj.optLong("timestampMillis", System.currentTimeMillis()),
-                        fromExternal = obj.optBoolean("fromExternal", false)
+                        fromExternal = obj.optBoolean("fromExternal", false),
+                        linkedTransactionId = obj.optLong("linkedTransactionId", 0L).takeIf { it > 0L }
                     )
                 )
             }
@@ -65,6 +67,9 @@ object SavingsHistoryCodec {
             obj.put("timestampMillis", entry.timestampMillis)
             if (entry.fromExternal) {
                 obj.put("fromExternal", true)
+            }
+            entry.linkedTransactionId?.takeIf { it > 0L }?.let {
+                obj.put("linkedTransactionId", it)
             }
             arr.put(obj)
         }

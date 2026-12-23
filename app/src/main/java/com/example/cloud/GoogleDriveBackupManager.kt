@@ -75,7 +75,7 @@ object GoogleDriveBackupManager {
     private const val MAX_DOWNLOAD_BYTES = 10 * 1024 * 1024
 
     private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        com.example.network.SharedHttpClient.newClientBuilder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(35, TimeUnit.SECONDS)
             .writeTimeout(35, TimeUnit.SECONDS)

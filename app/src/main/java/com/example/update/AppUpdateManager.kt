@@ -122,7 +122,7 @@ object AppUpdateManager {
     }
 
     private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        com.example.network.SharedHttpClient.newClientBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)

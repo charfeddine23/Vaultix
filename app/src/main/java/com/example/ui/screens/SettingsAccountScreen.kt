@@ -448,17 +448,18 @@ private fun rememberResolvedAvatarBitmap(
     localAvatarPath: String,
     remotePhotoUrl: String?
 ): androidx.compose.runtime.State<ImageBitmap?> {
-    val localStamp = com.example.ui.components.AvatarImageLoader.localFileStamp(localAvatarPath)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val localStamp = com.example.ui.components.AvatarImageLoader.localFileStamp(localAvatarPath, context)
     return produceState<ImageBitmap?>(initialValue = null, localAvatarPath, localStamp, remotePhotoUrl) {
         value = withContext(Dispatchers.IO) {
             if (localAvatarPath.isNotBlank()) {
-                com.example.ui.components.AvatarImageLoader.loadBitmap(localAvatarPath)
+                com.example.ui.components.AvatarImageLoader.loadBitmap(localAvatarPath, context)
                     ?.let { return@withContext it }
             }
             if (!remotePhotoUrl.isNullOrBlank()) {
                 val cleanUrl = remotePhotoUrl.trim()
                 repeat(2) { attempt ->
-                    val decoded = com.example.ui.components.AvatarImageLoader.loadBitmap(cleanUrl)
+                    val decoded = com.example.ui.components.AvatarImageLoader.loadBitmap(cleanUrl, context)
                     if (decoded != null) return@withContext decoded
                     if (attempt == 0) delay(450L)
                 }

@@ -691,31 +691,15 @@ fun VaultixViewModel.spendFromSavings(amount: Double, title: String, category: S
 
     val isAr = settings.value.language == "ar"
     val resolvedTitle = title.ifBlank { if (isAr) "مصروف من محفظة الادخار" else "Savings Expense" }
-    val entry = SavingsMovementEntry(
-        type = SavingsMovementType.SPEND,
-        amount = amount,
-        title = resolvedTitle,
-        note = note
-    )
-
-    // 1. Deduct directly from savings balance & record in history
-    prefsManager.updateSettings(commitSync = true) { current ->
-        val updated = (current.savingsWalletBalance - amount).coerceAtLeast(0.0)
-        current.copy(
-            savingsWalletBalance = updated,
-            savingsHistoryJson = SavingsHistoryCodec.prepend(current.savingsHistoryJson, entry)
-        )
+    val savingsTagNote = if (isAr) {
+        if (note.isNotBlank()) "تم الصرف من محفظة الادخار • $note" else "تم الصرف مباشرة من محفظة الادخار"
+    } else {
+        if (note.isNotBlank()) "Paid from Savings Wallet • $note" else "Paid directly from Savings Wallet"
     }
 
-    // 2. Automatically record in Expenses page (صفحة المصاريف)
     viewModelScope.launch {
-        val savingsTagNote = if (isAr) {
-            if (note.isNotBlank()) "تم الصرف من محفظة الادخار • $note" else "تم الصرف مباشرة من محفظة الادخار"
-        } else {
-            if (note.isNotBlank()) "Paid from Savings Wallet • $note" else "Paid directly from Savings Wallet"
-        }
-
-        withContext(Dispatchers.IO) {
+        // 1. Record in Expenses page first so the savings ledger entry stores the linked transaction ID
+        val insertedTxId = withContext(Dispatchers.IO) {
             activeDao().insertTransaction(
                 TransactionEntity(
                     type = TransactionType.EXPENSE,
@@ -726,6 +710,23 @@ fun VaultixViewModel.spendFromSavings(amount: Double, title: String, category: S
                     dateMillis = System.currentTimeMillis(),
                     isPaidFromSavings = true
                 )
+            )
+        }.takeIf { it > 0L }
+
+        val entry = SavingsMovementEntry(
+            type = SavingsMovementType.SPEND,
+            amount = amount,
+            title = resolvedTitle,
+            note = note,
+            linkedTransactionId = insertedTxId
+        )
+
+        // 2. Deduct directly from savings balance & record in history
+        prefsManager.updateSettings(commitSync = true) { current ->
+            val updated = (current.savingsWalletBalance - amount).coerceAtLeast(0.0)
+            current.copy(
+                savingsWalletBalance = updated,
+                savingsHistoryJson = SavingsHistoryCodec.prepend(current.savingsHistoryJson, entry)
             )
         }
         triggerRealtimeCloudSync()
@@ -745,45 +746,73 @@ fun VaultixViewModel.setSavingsGoal(goalAmount: Double) {
 fun VaultixViewModel.deleteSavingsMovement(entryId: String) {
     if (entryId.isBlank()) return
     val isAr = settings.value.language == "ar"
-    var removedEntry: SavingsMovementEntry? = null
-    prefsManager.updateSettings(commitSync = true) { current ->
-        val (removed, updatedJson) = SavingsHistoryCodec.removeById(current.savingsHistoryJson, entryId)
-        if (removed == null) return@updateSettings current
-        removedEntry = removed
-        val amount = removed.amount.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
-        val (newWalletBalance, newExternalBalance) = when (removed.type) {
-            SavingsMovementType.DEPOSIT -> {
-                val updatedWallet = (current.savingsWalletBalance - amount).coerceAtLeast(0.0)
-                val updatedExternal = if (removed.fromExternal) {
-                    (current.savingsExternalBalance.coerceAtLeast(0.0) - amount).coerceAtLeast(0.0)
-                } else {
-                    current.savingsExternalBalance.coerceAtLeast(0.0)
-                }
-                updatedWallet to updatedExternal
-            }
-            SavingsMovementType.WITHDRAW,
-            SavingsMovementType.SPEND -> {
-                val updatedWallet = current.savingsWalletBalance + amount
-                updatedWallet to current.savingsExternalBalance.coerceAtLeast(0.0)
-            }
-        }
-        current.copy(
-            savingsWalletBalance = newWalletBalance,
-            savingsExternalBalance = newExternalBalance,
-            savingsHistoryJson = updatedJson
-        )
-    }
-    val removed = removedEntry ?: return
     viewModelScope.launch {
+        val snapshotEntry = SavingsHistoryCodec.parse(settings.value.savingsHistoryJson)
+            .firstOrNull { it.id == entryId } ?: return@launch
+
+        // For linked SPEND entries, remove the expense first so deleting an already-refunded expense never double-refunds.
+        val shouldRestoreBalance = if (
+            snapshotEntry.type == SavingsMovementType.SPEND &&
+            snapshotEntry.linkedTransactionId != null
+        ) {
+            withContext(Dispatchers.IO) {
+                activeDao().deleteTransactionById(snapshotEntry.linkedTransactionId) > 0
+            }
+        } else {
+            true
+        }
+
+        var removedEntry: SavingsMovementEntry? = null
+        var actualDelta = 0.0
+        prefsManager.updateSettings(commitSync = true) { current ->
+            val (removed, updatedJson) = SavingsHistoryCodec.removeById(current.savingsHistoryJson, entryId)
+            if (removed == null) return@updateSettings current
+            removedEntry = removed
+            val amount = removed.amount.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+            val (newWalletBalance, newExternalBalance) = when (removed.type) {
+                SavingsMovementType.DEPOSIT -> {
+                    val updatedWallet = (current.savingsWalletBalance - amount).coerceAtLeast(0.0)
+                    actualDelta = (current.savingsWalletBalance - updatedWallet).coerceAtLeast(0.0)
+                    val updatedExternal = if (removed.fromExternal) {
+                        (current.savingsExternalBalance.coerceAtLeast(0.0) - amount).coerceAtLeast(0.0)
+                    } else {
+                        current.savingsExternalBalance.coerceAtLeast(0.0)
+                    }
+                    updatedWallet to updatedExternal
+                }
+                SavingsMovementType.WITHDRAW,
+                SavingsMovementType.SPEND -> {
+                    if (shouldRestoreBalance) {
+                        actualDelta = amount
+                        (current.savingsWalletBalance + amount) to current.savingsExternalBalance.coerceAtLeast(0.0)
+                    } else {
+                        actualDelta = 0.0
+                        current.savingsWalletBalance to current.savingsExternalBalance.coerceAtLeast(0.0)
+                    }
+                }
+            }
+            current.copy(
+                savingsWalletBalance = newWalletBalance,
+                savingsExternalBalance = newExternalBalance,
+                savingsHistoryJson = updatedJson
+            )
+        }
+        val removed = removedEntry ?: return@launch
+        triggerRealtimeCloudSync()
         val message = when (removed.type) {
             SavingsMovementType.DEPOSIT -> {
-                if (isAr) "تم حذف الرصيد وخصم ${formatDzdAmount(removed.amount)} دج من مجموع الادخار ✓"
-                else "Deleted entry and subtracted ${formatDzdAmount(removed.amount)} DZD from savings total ✓"
+                if (isAr) "تم حذف الرصيد وخصم ${formatDzdAmount(actualDelta)} دج من مجموع الادخار ✓"
+                else "Deleted entry and subtracted ${formatDzdAmount(actualDelta)} DZD from savings total ✓"
             }
             SavingsMovementType.WITHDRAW,
             SavingsMovementType.SPEND -> {
-                if (isAr) "تم حذف الحركة وإرجاع ${formatDzdAmount(removed.amount)} دج إلى مجموع الادخار ✓"
-                else "Deleted movement and restored ${formatDzdAmount(removed.amount)} DZD to savings total ✓"
+                if (actualDelta > 0.0) {
+                    if (isAr) "تم حذف الحركة وإرجاع ${formatDzdAmount(actualDelta)} دج إلى مجموع الادخار ✓"
+                    else "Deleted movement and restored ${formatDzdAmount(actualDelta)} DZD to savings total ✓"
+                } else {
+                    if (isAr) "تم حذف الحركة من سجل الادخار (المصروف المرتبط محذوف ومُسترجع مسبقاً) ✓"
+                    else "Deleted movement from savings history (linked expense was already removed and refunded) ✓"
+                }
             }
         }
         _toastEvent.emit(message)

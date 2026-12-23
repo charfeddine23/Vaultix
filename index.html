@@ -2357,6 +2357,8 @@
       fbAuth: null,
       fbDb: null,
       unsubs: [],
+      syncGeneration: 0,
+      archivedSmsDecryptedCache: new Map(),
       syncStatus: "Local", // Local | Syncing | Synced | Error
       lastSyncMillis: 0,
       hasCloudPrimaryDoc: false,
@@ -3151,6 +3153,14 @@
     }
 
     function clearCloudSubs() {
+      S.syncGeneration = (S.syncGeneration || 0) + 1;
+      if (S.archivedSmsDecryptedCache instanceof Map) {
+        S.archivedSmsDecryptedCache.clear();
+      }
+      if (S._cloudRenderTimer) {
+        clearTimeout(S._cloudRenderTimer);
+        S._cloudRenderTimer = null;
+      }
       S.unsubs.forEach((u) => { try { u(); } catch {} });
       S.unsubs = [];
     }
@@ -3310,7 +3320,10 @@
           pendingSmsSuggestionsJson: String(m.pendingSmsSuggestionsJson || "[]").slice(0, 179000),
           processedSmsKeysJson: String(m.processedSmsKeysJson || "[]").slice(0, 99000),
           smsSyncBaselineTimestampMillis: Math.max(0, Math.round(Number(m.smsSyncBaselineTimestampMillis || 0))),
-          latestSmsBalanceAmount: Number(m.latestSmsBalanceAmount ?? -1),
+          latestSmsBalanceAmount: (() => {
+            const rawBal = Number(m.latestSmsBalanceAmount ?? -1);
+            return Number.isFinite(rawBal) ? Math.max(-1000000000, rawBal) : -1;
+          })(),
           latestSmsBalanceUpdatedAt: Math.max(0, Math.round(Number(m.latestSmsBalanceUpdatedAt || 0))),
           smsBalanceHistoryJson: String(m.smsBalanceHistoryJson || "[]").slice(0, 179000),
           detectedSmsTaxesJson: String(m.detectedSmsTaxesJson || "[]").slice(0, 99000),
@@ -3763,6 +3776,19 @@
       clearCloudSubs();
       if (!user || !S.fbDb) return;
       const uid = user.uid;
+      const gen = S.syncGeneration;
+      let secretsSeq = 0;
+      let archivedSeq = 0;
+      const isActiveSession = () => gen === S.syncGeneration && S.user?.uid === uid;
+      const scheduleListFlush = () => {
+        if (S._cloudRenderTimer) clearTimeout(S._cloudRenderTimer);
+        S._cloudRenderTimer = setTimeout(() => {
+          S._cloudRenderTimer = null;
+          if (!isActiveSession()) return;
+          saveLocalSnapshot();
+          render();
+        }, 40);
+      };
       S.syncStatus = "Syncing";
       renderTopbarStatus();
       runWebTelemetryBootstrap(user);
@@ -3823,6 +3849,8 @@
 
       // 4. vault_settings/secrets (VAULTIX_CLOUD_SECRETS_V1)
       S.unsubs.push(onSnapshot(doc(S.fbDb, "users", uid, "vault_settings", "secrets"), async (snap) => {
+        if (!isActiveSession()) return;
+        const mySeq = ++secretsSeq;
         if (snap.exists() && snap.data().envelopeJson) {
           const envJson = snap.data().envelopeJson;
           if (S.webPinEnvelope && !S.pinUnlocked) {
@@ -3831,6 +3859,7 @@
           }
           try {
             const decoded = await vaultCrypto.decryptCloudSecretsV1(uid, envJson);
+            if (!isActiveSession() || mySeq !== secretsSeq) return;
             if (decoded) {
               S.secrets = { ...defaultSecrets(), ...decoded };
               S.pendingCloudSecretsEnvelope = null;
@@ -3838,41 +3867,62 @@
               render();
             }
           } catch (e) {
+            if (!isActiveSession() || mySeq !== secretsSeq) return;
             console.warn("Cloud secrets decrypt failed:", e);
           }
         }
       }, errCb("secrets")));
 
-      // 5. transactions collection
+      // 5. transactions collection (full set kept for exact balance math; debounced persist/render)
       S.unsubs.push(onSnapshot(collection(S.fbDb, "users", uid, "transactions"), (qs) => {
+        if (!isActiveSession()) return;
         const list = [];
         qs.forEach((d) => list.push({ id: d.id, ...d.data() }));
         list.sort((a, b) => Number(b.dateMillis || 0) - Number(a.dateMillis || 0));
         S.transactions = list;
-        saveLocalSnapshot();
-        render();
+        scheduleListFlush();
       }, errCb("transactions")));
 
-      // 6. debts collection
+      // 6. debts collection (full set kept for exact liability math; debounced persist/render)
       S.unsubs.push(onSnapshot(collection(S.fbDb, "users", uid, "debts"), (qs) => {
+        if (!isActiveSession()) return;
         const list = [];
         qs.forEach((d) => list.push({ id: d.id, ...d.data() }));
         list.sort((a, b) => Number(a.dueDateMillis || 0) - Number(b.dueDateMillis || 0));
         S.debts = list;
-        saveLocalSnapshot();
-        render();
+        scheduleListFlush();
       }, errCb("debts")));
 
-      // 7. archived_sms collection (decrypt v1_cloud$)
-      S.unsubs.push(onSnapshot(collection(S.fbDb, "users", uid, "archived_sms"), async (qs) => {
+      // 7. archived_sms collection (bounded + incremental decrypt cache + race guard)
+      const archivedQuery = query(
+        collection(S.fbDb, "users", uid, "archived_sms"),
+        orderBy("receivedAtMillis", "desc"),
+        limit(500)
+      );
+      S.unsubs.push(onSnapshot(archivedQuery, async (qs) => {
+        if (!isActiveSession()) return;
+        const mySeq = ++archivedSeq;
         const rawDocs = [];
         qs.forEach((d) => rawDocs.push({ id: d.id, ...d.data() }));
-        const decrypted = await Promise.all(rawDocs.map(async (item) => ({
-          ...item,
-          senderPlain: await vaultCrypto.decryptCloudTextV1(uid, item.sender || ""),
-          rawBodyPlain: await vaultCrypto.decryptCloudTextV1(uid, item.encryptedRawBody || ""),
-          matchedRulePlain: await vaultCrypto.decryptCloudTextV1(uid, item.matchedRule || "")
-        })));
+        const cache = S.archivedSmsDecryptedCache instanceof Map ? S.archivedSmsDecryptedCache : (S.archivedSmsDecryptedCache = new Map());
+        const liveKeys = new Set();
+        const decrypted = await Promise.all(rawDocs.map(async (item) => {
+          const cacheKey = `${item.id}|${item.sender || ""}|${item.encryptedRawBody || ""}|${item.matchedRule || ""}`;
+          liveKeys.add(cacheKey);
+          const cached = cache.get(cacheKey);
+          if (cached) {
+            return { ...item, senderPlain: cached.senderPlain, rawBodyPlain: cached.rawBodyPlain, matchedRulePlain: cached.matchedRulePlain };
+          }
+          const senderPlain = await vaultCrypto.decryptCloudTextV1(uid, item.sender || "");
+          const rawBodyPlain = await vaultCrypto.decryptCloudTextV1(uid, item.encryptedRawBody || "");
+          const matchedRulePlain = await vaultCrypto.decryptCloudTextV1(uid, item.matchedRule || "");
+          cache.set(cacheKey, { senderPlain, rawBodyPlain, matchedRulePlain });
+          return { ...item, senderPlain, rawBodyPlain, matchedRulePlain };
+        }));
+        if (!isActiveSession() || mySeq !== archivedSeq) return;
+        for (const k of cache.keys()) {
+          if (!liveKeys.has(k)) cache.delete(k);
+        }
         decrypted.sort((a, b) => Number(b.receivedAtMillis || 0) - Number(a.receivedAtMillis || 0));
         S.archivedSms = decrypted;
         if (S.route === "baridimob_sync") render();
@@ -5438,13 +5488,13 @@
             </div>
           ` : ""}
 
-          ${S.smsSync.latestSmsBalanceAmount >= 0 ? `
+          ${(Number(S.smsSync.latestSmsBalanceUpdatedAt || 0) > 0 || Number(S.smsSync.latestSmsBalanceAmount ?? -1) >= 0) ? `
             <div class="glass-card row-between">
               <div style="display:flex;align-items:center;gap:12px;">
                 <div class="kpi-ic" style="width:40px;height:40px;border-radius:13px;background:color-mix(in srgb,var(--cyan) 16%,transparent);color:var(--cyan);">${svgIcon("message-square", 18)}</div>
                 <div>
                   <div class="kpi-label">${tr("LATEST BARIDIMOB SMS BALANCE", "آخر رصيد من رسائل بريدي موب")}</div>
-                  <div class="tabular-nums" style="font-size:18px;font-weight:800;color:var(--success);margin-top:2px;">${maskStealth(esc(fmtDzd(S.smsSync.latestSmsBalanceAmount)))}</div>
+                  <div class="tabular-nums" style="font-size:18px;font-weight:800;color:${Number(S.smsSync.latestSmsBalanceAmount) < 0 ? "var(--danger)" : "var(--success)"};margin-top:2px;">${maskStealth(esc(fmtDzd(S.smsSync.latestSmsBalanceAmount)))}</div>
                 </div>
               </div>
               <span class="pill">${fmtDateTime(S.smsSync.latestSmsBalanceUpdatedAt)}</span>
@@ -6396,7 +6446,7 @@
               <div>
                 <div style="font-size:11px;opacity:.88;font-weight:800;letter-spacing:.08em;">${tr("BARIDIMOB SMS INTELLIGENCE", "ذكاء رسائل بريدي موب")}</div>
                 <div class="tabular-nums" style="font-family:var(--font-display);font-size:26px;font-weight:800;margin-top:4px;">
-                  ${m.latestSmsBalanceAmount >= 0 ? maskStealth(esc(fmtDzd(m.latestSmsBalanceAmount))) : tr("Awaiting First SMS", "بانتظار أول إشعار SMS")}
+                  ${(Number(m.latestSmsBalanceUpdatedAt || 0) > 0 || Number(m.latestSmsBalanceAmount ?? -1) >= 0) ? maskStealth(esc(fmtDzd(m.latestSmsBalanceAmount))) : tr("Awaiting First SMS", "بانتظار أول إشعار SMS")}
                 </div>
                 <div style="font-size:11.5px;opacity:.86;margin-top:4px;">
                   ${m.latestSmsBalanceUpdatedAt ? fmtDateTime(m.latestSmsBalanceUpdatedAt) : tr("Synced automatically from your Android Vaultix app", "يتزامن آلياً من تطبيق أندرويد")}
@@ -7911,22 +7961,37 @@
           if (removeIdx < 0 || removeIdx >= S.savingsHistory.length) return;
           const removed = S.savingsHistory.splice(removeIdx, 1)[0];
           const rAmt = Number(removed.amount || 0);
-          if (Number.isFinite(rAmt) && rAmt > 0) {
+          const hasLinkedTx = (removed.type || "DEPOSIT") === "SPEND" && Boolean(removed.linkedTransactionId);
+          const linkedIdx = hasLinkedTx ? S.transactions.findIndex((t) => t && t.id === removed.linkedTransactionId) : -1;
+          const shouldRestore = !hasLinkedTx || linkedIdx >= 0;
+          let toastAmt = Number.isFinite(rAmt) && rAmt > 0 ? rAmt : 0;
+          if (toastAmt > 0) {
             if ((removed.type || "DEPOSIT") === "DEPOSIT") {
-              S.primary.savingsWalletBalance = Math.max(0, Number(S.primary.savingsWalletBalance || 0) - rAmt);
+              const prevWallet = Number(S.primary.savingsWalletBalance || 0);
+              const nextWallet = Math.max(0, prevWallet - toastAmt);
+              toastAmt = Math.max(0, prevWallet - nextWallet);
+              S.primary.savingsWalletBalance = nextWallet;
               if (removed.fromExternal) {
                 S.primary.savingsExternalBalance = Math.max(0, Number(S.primary.savingsExternalBalance || 0) - rAmt);
               }
+            } else if (shouldRestore) {
+              S.primary.savingsWalletBalance = Number(S.primary.savingsWalletBalance || 0) + toastAmt;
             } else {
-              S.primary.savingsWalletBalance = Number(S.primary.savingsWalletBalance || 0) + rAmt;
+              toastAmt = 0;
             }
+          }
+          if (linkedIdx >= 0) {
+            S.transactions.splice(linkedIdx, 1);
+            await deleteTransactionDoc(removed.linkedTransactionId);
           }
           S.primary.savingsHistoryJson = JSON.stringify(S.savingsHistory);
           await pushPrimarySettings();
           showToast(
             (removed.type || "DEPOSIT") === "DEPOSIT"
-              ? tr(`Deleted entry and subtracted ${fmtDzd(rAmt)} from savings total ✓`, `تم حذف الرصيد وخصم ${fmtDzd(rAmt)} من مجموع الادخار ✓`)
-              : tr(`Deleted movement and restored ${fmtDzd(rAmt)} to savings total ✓`, `تم حذف الحركة وإرجاع ${fmtDzd(rAmt)} إلى مجموع الادخار ✓`)
+              ? tr(`Deleted entry and subtracted ${fmtDzd(toastAmt)} from savings total ✓`, `تم حذف الرصيد وخصم ${fmtDzd(toastAmt)} من مجموع الادخار ✓`)
+              : (toastAmt > 0
+                ? tr(`Deleted movement and restored ${fmtDzd(toastAmt)} to savings total ✓`, `تم حذف الحركة وإرجاع ${fmtDzd(toastAmt)} إلى مجموع الادخار ✓`)
+                : tr("Deleted movement from savings history (linked expense was already removed and refunded) ✓", "تم حذف الحركة من سجل الادخار (المصروف المرتبط محذوف ومُسترجع مسبقاً) ✓"))
           );
           render();
         });
@@ -8119,7 +8184,7 @@
           const prevBal = S.smsBalanceHistory
             .filter((h) => Number(h.timestampMillis || 0) <= Number(dismissed.receivedAtMillis || Date.now()))
             .sort((a, b) => Number(b.timestampMillis || 0) - Number(a.timestampMillis || 0))[0]?.balance;
-          const refBal = Number.isFinite(Number(prevBal)) ? Number(prevBal) : (Number(S.smsSync.latestSmsBalanceAmount) >= 0 ? Number(S.smsSync.latestSmsBalanceAmount) : 0);
+          const refBal = Number.isFinite(Number(prevBal)) ? Number(prevBal) : ((Number(S.smsSync.latestSmsBalanceUpdatedAt || 0) > 0 || Number(S.smsSync.latestSmsBalanceAmount) >= 0) ? Number(S.smsSync.latestSmsBalanceAmount) : 0);
           S.smsBalanceHistory.push({
             id: baseKey,
             sender: dismissed.sender || "ALG Poste",
@@ -8700,6 +8765,13 @@
           } else {
             S.primary.savingsWalletBalance = Math.max(0, currentSavings - effectiveAmt);
           }
+          let linkedTxId = null;
+          if (mode === "SPEND") {
+            const tx = { id: docIdForTx(nextNumericRecordId()), type: "EXPENSE", amount: effectiveAmt, category: "savings_expense", title: note || tr("Spent from Savings", "صرف من الادخار"), note: "", dateMillis: Date.now(), salaryCredit: false, paidFromSavings: true };
+            linkedTxId = tx.id;
+            S.transactions.unshift(tx);
+            await pushTransactionDoc(tx);
+          }
           if (!Array.isArray(S.savingsHistory)) S.savingsHistory = [];
           S.savingsHistory.unshift({
             id: uidGen(),
@@ -8712,15 +8784,11 @@
                 : tr("Spent from Savings", "صرف من الادخار"),
             note,
             fromExternal,
+            linkedTransactionId: linkedTxId || "",
             dateMillis: Date.now()
           });
           S.savingsHistory = S.savingsHistory.slice(0, 40);
           S.primary.savingsHistoryJson = JSON.stringify(S.savingsHistory);
-          if (mode === "SPEND") {
-            const tx = { id: docIdForTx(nextNumericRecordId()), type: "EXPENSE", amount: effectiveAmt, category: "savings_expense", title: note || tr("Spent from Savings", "صرف من الادخار"), note: "", dateMillis: Date.now(), salaryCredit: false, paidFromSavings: true };
-            S.transactions.unshift(tx);
-            await pushTransactionDoc(tx);
-          }
           await pushPrimarySettings();
         }
         closeModal(); render();

@@ -737,7 +737,7 @@ class VaultixCloudRepository(
                 val createOrRepairPayload = hashMapOf<String, Any?>(
                     "userId" to uid,
                     "schemaVersion" to 1,
-                    "baseBalance" to (settings.latestSmsBalanceAmount.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0),
+                    "baseBalance" to (settings.latestSmsBalanceAmount.takeIf { it.isFinite() && (settings.latestSmsBalanceUpdatedAt > 0L || it >= 0.0) } ?: 0.0),
                     "selectedCard" to "EDAHABIA",
                     "card1" to mapOf(
                         "label" to settings.classicCardBankStyle.ifBlank { "Edahabia" }.take(60),

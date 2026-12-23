@@ -707,10 +707,14 @@ object CloudPendingSyncCache {
             } else {
                 maxOf(cloud.smsSyncBaselineTimestampMillis, localPending.smsSyncBaselineTimestampMillis)
             },
-            latestSmsBalanceAmount = if ("latestSmsBalanceAmount" in dirtyFields || (cloud.latestSmsBalanceAmount < 0.0 && localPending.latestSmsBalanceAmount >= 0.0)) {
-                localPending.latestSmsBalanceAmount
-            } else {
-                cloud.latestSmsBalanceAmount
+            latestSmsBalanceAmount = run {
+                val cloudHasBalance = cloud.latestSmsBalanceUpdatedAt > 0L || cloud.latestSmsBalanceAmount >= 0.0
+                val localHasBalance = localPending.latestSmsBalanceUpdatedAt > 0L || localPending.latestSmsBalanceAmount >= 0.0
+                if ("latestSmsBalanceAmount" in dirtyFields || (!cloudHasBalance && localHasBalance)) {
+                    localPending.latestSmsBalanceAmount
+                } else {
+                    cloud.latestSmsBalanceAmount
+                }
             },
             latestSmsBalanceUpdatedAt = if ("latestSmsBalanceUpdatedAt" in dirtyFields) {
                 localPending.latestSmsBalanceUpdatedAt

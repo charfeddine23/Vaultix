@@ -22,7 +22,7 @@ object AvatarImageLoader {
     private const val MAX_AVATAR_DIM_PX = 512
 
     private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        com.example.network.SharedHttpClient.newClientBuilder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(7, TimeUnit.SECONDS)
             .build()
@@ -82,22 +82,38 @@ object AvatarImageLoader {
         }.getOrNull()
     }
 
-    internal fun localFileStamp(urlOrPath: String): Long {
+    private fun resolveAllowedLocalFile(urlOrPath: String, context: Context?): File? {
         val clean = urlOrPath.trim()
-        if (clean.isEmpty() || isRemoteUrl(clean) || clean.startsWith("http://", ignoreCase = true)) return 0L
+        if (clean.isEmpty() || isRemoteUrl(clean) || clean.startsWith("http://", ignoreCase = true)) return null
         val filePath = if (clean.startsWith("file://", ignoreCase = true)) {
             clean.removePrefix("file://")
         } else {
             clean
         }
-        val file = File(filePath)
-        return if (file.exists() && file.isFile) file.lastModified() else -1L
+        val appCtx = context?.applicationContext ?: return null
+        return runCatching {
+            val candidate = File(filePath).canonicalFile
+            val allowedRoots = listOf(appCtx.filesDir.canonicalFile, appCtx.cacheDir.canonicalFile)
+            val isAllowed = allowedRoots.any { root ->
+                val rootPath = root.path
+                val prefix = if (rootPath.endsWith(File.separator)) rootPath else rootPath + File.separator
+                candidate.path.startsWith(prefix)
+            }
+            if (isAllowed && candidate.exists() && candidate.isFile) candidate else null
+        }.getOrNull()
     }
 
-    suspend fun loadBitmap(urlOrPath: String): ImageBitmap? {
+    internal fun localFileStamp(urlOrPath: String, context: Context? = null): Long {
+        val clean = urlOrPath.trim()
+        if (clean.isEmpty() || isRemoteUrl(clean) || clean.startsWith("http://", ignoreCase = true)) return 0L
+        val file = resolveAllowedLocalFile(clean, context) ?: return -1L
+        return file.lastModified()
+    }
+
+    suspend fun loadBitmap(urlOrPath: String, context: Context? = null): ImageBitmap? {
         val clean = urlOrPath.trim()
         if (clean.isEmpty() || clean.startsWith("http://", ignoreCase = true)) return null
-        val cacheKey = if (isRemoteUrl(clean)) clean else "$clean#${localFileStamp(clean)}"
+        val cacheKey = if (isRemoteUrl(clean)) clean else "$clean#${localFileStamp(clean, context)}"
         memoryCache.get(cacheKey)?.let { return it }
 
         val loaded = withContext(Dispatchers.IO) {
@@ -127,17 +143,8 @@ object AvatarImageLoader {
                         decodeSampledBytes(out.toByteArray())
                     }
                 } else {
-                    val filePath = if (clean.startsWith("file://", ignoreCase = true)) {
-                        clean.removePrefix("file://")
-                    } else {
-                        clean
-                    }
-                    val file = File(filePath)
-                    if (file.exists() && file.isFile) {
-                        decodeSampledFile(file.absolutePath)
-                    } else {
-                        null
-                    }
+                    val file = resolveAllowedLocalFile(clean, context) ?: return@runCatching null
+                    decodeSampledFile(file.absolutePath)
                 }
             }.getOrNull()
         }
@@ -151,10 +158,11 @@ object AvatarImageLoader {
 
 @Composable
 fun rememberCachedAvatarBitmap(avatarUrlOrPath: String?): ImageBitmap? {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val clean = avatarUrlOrPath?.trim().orEmpty()
-    val localStamp = AvatarImageLoader.localFileStamp(clean)
+    val localStamp = AvatarImageLoader.localFileStamp(clean, context)
     val bitmap by produceState<ImageBitmap?>(initialValue = null, clean, localStamp) {
-        value = if (clean.isBlank()) null else AvatarImageLoader.loadBitmap(clean)
+        value = if (clean.isBlank()) null else AvatarImageLoader.loadBitmap(clean, context)
     }
     return bitmap
 }
