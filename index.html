@@ -1220,164 +1220,40 @@
       animation: barGrow 0.45s var(--ease-spring) both;
     }
 
-    /* Start-In Launch Overlay (mirrors Android VaultixStartInOverlay) */
-    #startInOverlay {
-      position: fixed;
-      inset: 0;
-      z-index: 9999;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: linear-gradient(180deg, var(--bg-start) 0%, var(--bg-center) 52%, var(--bg-end) 100%);
-      overflow: hidden;
-      will-change: opacity, transform;
-    }
-    #startInOverlay.is-exiting {
-      pointer-events: none;
-      animation: startInExit 250ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-    }
-    .start-in-aurora {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      opacity: 0;
-      animation: startInGlowIn 360ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-      background:
-        radial-gradient(circle at 44% 44%, color-mix(in srgb, var(--primary) 24%, transparent) 0%, transparent 48%),
-        radial-gradient(circle at 58% 56%, color-mix(in srgb, var(--secondary) 20%, transparent) 0%, transparent 46%);
-    }
-    body.light-mode .start-in-aurora {
-      background:
-        radial-gradient(circle at 44% 44%, color-mix(in srgb, var(--primary) 16%, transparent) 0%, transparent 48%),
-        radial-gradient(circle at 58% 56%, color-mix(in srgb, var(--secondary) 14%, transparent) 0%, transparent 46%);
-    }
-    .start-in-stage {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      z-index: 1;
-    }
-    .start-in-emblem-wrap {
-      position: relative;
-      width: 156px;
-      height: 156px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .start-in-ring {
-      position: absolute;
-      width: 92px;
-      height: 92px;
-      border-radius: 26px;
-      border: 1.6px solid color-mix(in srgb, var(--primary) 85%, transparent);
-      box-shadow: 0 0 18px color-mix(in srgb, var(--secondary) 28%, transparent);
-      opacity: 0;
-      will-change: transform, opacity;
-      animation: startInRingExpand 640ms cubic-bezier(0.16, 1, 0.3, 1) 80ms forwards;
-    }
-    .start-in-bloom {
-      position: absolute;
-      width: 116px;
-      height: 116px;
-      border-radius: 50%;
-      background: radial-gradient(circle, color-mix(in srgb, var(--primary) 42%, transparent) 0%, transparent 72%);
-      opacity: 0;
-      will-change: transform, opacity;
-      animation: startInBloomIn 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    .start-in-logo {
-      position: relative;
-      width: 92px;
-      height: 92px;
-      border-radius: 26px;
-      background: linear-gradient(155deg, rgba(15, 23, 42, 0.96) 0%, rgba(30, 41, 59, 0.92) 100%);
-      border: 1.2px solid color-mix(in srgb, var(--primary) 55%, rgba(255, 255, 255, 0.2));
-      box-shadow: 0 16px 40px color-mix(in srgb, var(--secondary) 32%, transparent);
-      color: var(--primary);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      opacity: 0;
-      transform: scale(0.74);
-      will-change: transform, opacity;
-      animation: startInLogoPop 420ms cubic-bezier(0.22, 1.18, 0.36, 1) forwards;
-    }
-    .start-in-logo::after {
-      content: "";
-      position: absolute;
-      inset: -40%;
-      width: 60%;
-      background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.36) 50%, transparent 100%);
-      transform: translateX(-160%) rotate(18deg);
-      animation: startInShimmer 480ms cubic-bezier(0.35, 0, 0.2, 1) 220ms forwards;
-      pointer-events: none;
-    }
-    .start-in-wordmark {
-      direction: ltr;
-      unicode-bidi: isolate;
-      margin-top: 6px;
-      font-family: var(--font-display);
-      font-weight: 800;
-      font-size: 27px;
-      letter-spacing: 2.5px;
-      color: var(--text-primary);
-      opacity: 0;
-      transform: translateY(14px) scale(0.94);
-      will-change: transform, opacity;
-      animation: startInWordmark 340ms cubic-bezier(0.16, 1, 0.3, 1) 150ms forwards;
-    }
-    .start-in-bar {
-      margin-top: 10px;
-      width: 56px;
-      height: 3px;
-      border-radius: 999px;
-      background: linear-gradient(90deg, var(--primary), var(--secondary));
-      opacity: 0;
-      transform: scaleX(0.01);
-      will-change: transform, opacity;
-      animation: startInBar 320ms cubic-bezier(0.16, 1, 0.3, 1) 250ms forwards;
-    }
-    @keyframes startInGlowIn {
-      from { opacity: 0; }
-      to { opacity: 1; }
-    }
-    @keyframes startInBloomIn {
-      from { opacity: 0; transform: scale(0.74); }
-      to { opacity: 0.55; transform: scale(1); }
-    }
-    @keyframes startInLogoPop {
-      0% { opacity: 0; transform: scale(0.74); }
-      65% { opacity: 1; transform: scale(1.03); }
-      100% { opacity: 1; transform: scale(1); }
-    }
-    @keyframes startInRingExpand {
-      0% { opacity: 0.65; transform: scale(1); }
-      100% { opacity: 0; transform: scale(1.72); }
-    }
-    @keyframes startInShimmer {
-      0% { transform: translateX(-160%) rotate(18deg); }
-      100% { transform: translateX(260%) rotate(18deg); }
-    }
-    @keyframes startInWordmark {
-      from { opacity: 0; transform: translateY(14px) scale(0.94); }
+    /* Staggered Home Entrance (mirrors Android CardsHub staggered entrance) */
+    @keyframes hubEnterRise {
+      from { opacity: 0; transform: translateY(16px) scale(0.985); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
-    @keyframes startInBar {
-      from { opacity: 0; transform: scaleX(0.01); }
-      to { opacity: 1; transform: scaleX(1); }
+    .cards-hub-enter > .hero-card {
+      animation: hubEnterRise 360ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
     }
-    @keyframes startInExit {
-      from { opacity: 1; transform: scale(1); }
-      to { opacity: 0; transform: scale(1.045); }
+    .cards-hub-enter > .kpi-grid > .kpi-tile {
+      animation: hubEnterRise 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(1) { animation-delay: 55ms; }
+    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(2) { animation-delay: 95ms; }
+    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(3) { animation-delay: 135ms; }
+    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(4) { animation-delay: 175ms; }
+    .cards-hub-enter > .row-between {
+      animation: hubEnterRise 340ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+    }
+    .cards-hub-enter > .cards-deck-grid > .card-deck-item {
+      animation: hubEnterRise 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .cards-hub-enter > .cards-deck-grid > .card-deck-item:nth-child(1) { animation-delay: 175ms; }
+    .cards-hub-enter > .cards-deck-grid > .card-deck-item:nth-child(2) { animation-delay: 220ms; }
+    .cards-hub-enter > .cards-deck-grid > .card-deck-item:nth-child(3) { animation-delay: 265ms; }
+    .cards-hub-enter > .glass-card {
+      animation: hubEnterRise 380ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
     }
     @media (prefers-reduced-motion: reduce) {
-      #startInOverlay { display: none !important; }
+      .cards-hub-enter > *,
+      .cards-hub-enter > .kpi-grid > .kpi-tile,
+      .cards-hub-enter > .cards-deck-grid > .card-deck-item {
+        animation: none !important;
+      }
     }
-    body.reduce-motion #startInOverlay { display: none !important; }
   </style>
 </head>
 <body>
@@ -1385,25 +1261,6 @@
     <div class="ambient-orb orb-1"></div>
     <div class="ambient-orb orb-2"></div>
     <div class="ambient-grid"></div>
-  </div>
-
-  <!-- 0. START-IN LAUNCH OVERLAY -->
-  <div id="startInOverlay" aria-hidden="true">
-    <div class="start-in-aurora"></div>
-    <div class="start-in-stage">
-      <div class="start-in-emblem-wrap">
-        <div class="start-in-ring"></div>
-        <div class="start-in-bloom"></div>
-        <div class="start-in-logo">
-          <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <path d="M9 12l2 2 4-4"/>
-          </svg>
-        </div>
-      </div>
-      <div class="start-in-wordmark">Vaultix</div>
-      <div class="start-in-bar"></div>
-    </div>
   </div>
 
   <!-- 1. AUTH WELCOME GATE -->
@@ -5403,10 +5260,17 @@
     // ------------------------------------------------------------------
     // 12. SCREEN RENDERERS (PARTS 1–10)
     // ------------------------------------------------------------------
+    let __cardsHubEnteredOnce = false;
     function renderCardsHub() {
       const sum = computeFinancialSummary();
       const slots = parseCardHubOrder(S.primary.cardHubOrderJson);
       const balParts = formatDzdParts(sum.availableLiquidity);
+      const prefersReduced = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      const disableMotion = Boolean(prefersReduced || S.primary.reduceMotionEnabled || S.primary.powerSavingModeEnabled);
+      const shouldPlayEntrance = !__cardsHubEnteredOnce && !disableMotion && (S.user || S.isGuest);
+      if (shouldPlayEntrance) {
+        __cardsHubEnteredOnce = true;
+      }
 
       // Spending percentage relative to available income (current cycle income, or total income if none logged this cycle)
       let monthDeltaBadge = "";
@@ -5438,7 +5302,7 @@
       const activeCardsCount = S.primary.thirdCardEnabled ? 3 : 2;
 
       return `
-        <div class="col-gap">
+        <div class="col-gap${shouldPlayEntrance ? " cards-hub-enter" : ""}">
           <div class="hero-card">
             <div class="row-between" style="gap:18px;position:relative;z-index:2;">
               <div style="min-width:0;flex:1;">
@@ -9423,34 +9287,6 @@
     // ------------------------------------------------------------------
     // 18. BOOT APPLICATION
     // ------------------------------------------------------------------
-    function runStartInOverlay() {
-      const overlay = document.getElementById("startInOverlay");
-      if (!overlay) return;
-      const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const appReduced = Boolean(S.primary?.reduceMotionEnabled || S.primary?.powerSavingModeEnabled);
-      if (prefersReduced || appReduced) {
-        overlay.remove();
-        return;
-      }
-      const exitTimer = setTimeout(() => {
-        overlay.classList.add("is-exiting");
-        const removeTimer = setTimeout(() => {
-          overlay.remove();
-        }, 290);
-        overlay.addEventListener("animationend", (e) => {
-          if (e.target === overlay && e.animationName === "startInExit") {
-            clearTimeout(removeTimer);
-            overlay.remove();
-          }
-        });
-      }, 720);
-      // Safety guarantee so the overlay never lingers
-      setTimeout(() => {
-        clearTimeout(exitTimer);
-        if (document.body.contains(overlay)) overlay.remove();
-      }, 1400);
-    }
-
     let lastAuthUid = null;
     async function boot() {
       installWebErrorHandlers();
@@ -9465,7 +9301,6 @@
         S.__activeDisplayRealmLoaded = "guest_local";
       }
       applyTheme();
-      runStartInOverlay();
       initFirebase();
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/sw.js?v=4", { updateViaCache: "none" }).catch(() => {});

@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -50,6 +50,21 @@ import com.example.ui.components.officialClassicBorderAccent
 import com.example.ui.components.officialVisaBorderAccent
 import com.example.viewmodel.FinancialSummary
 import com.example.viewmodel.SyncState
+
+/**
+ * Tracks cold-start execution so the CardsHub staggered entrance plays once
+ * per app process launch (and upon first unlock) without replaying on rotation.
+ */
+internal object CardsHubEntranceState {
+    @Volatile
+    var hasAnimatedInProcess: Boolean = false
+}
+
+internal fun staggeredEntranceFactor(progress: Float, start: Float, duration: Float): Float {
+    val raw = ((progress - start) / duration).coerceIn(0f, 1f)
+    val inv = 1f - raw
+    return 1f - inv * inv * inv
+}
 
 internal fun computeCardRevealSettleTarget(
     currentVal: Float,
@@ -299,7 +314,9 @@ internal fun LazyListScope.cardsHubSheetItems(
     onQuickWithdraw: () -> Unit,
     onOpenDashboard: () -> Unit,
     onEditTransaction: (TransactionEntity) -> Unit,
-    onDeleteTransaction: (TransactionEntity) -> Unit
+    onDeleteTransaction: (TransactionEntity) -> Unit,
+    entranceProgress: () -> Float = { 1f },
+    entranceSlidePx: Float = 0f
 ) {
     if (!isOnline || syncState == SyncState.NO_SYNC_OFFLINE) {
         item(key = "hub_offline_sync_banner") {
@@ -333,13 +350,21 @@ internal fun LazyListScope.cardsHubSheetItems(
         }
     } else {
         item(key = "hub_quick_actions") {
-            CardHubQuickActionsRow(
-                isArabic = isArabic,
-                palette = palette,
-                onDepositClick = onQuickDeposit,
-                onSwitchCardsClick = onSwitchCardsClick,
-                onWithdrawClick = onQuickWithdraw
-            )
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val e = staggeredEntranceFactor(entranceProgress(), start = 0.22f, duration = 0.44f)
+                    alpha = e
+                    translationY = (1f - e) * entranceSlidePx * 0.85f
+                }
+            ) {
+                CardHubQuickActionsRow(
+                    isArabic = isArabic,
+                    palette = palette,
+                    onDepositClick = onQuickDeposit,
+                    onSwitchCardsClick = onSwitchCardsClick,
+                    onWithdrawClick = onQuickWithdraw
+                )
+            }
             Spacer(modifier = Modifier.height(16.dp))
         }
 
@@ -347,6 +372,11 @@ internal fun LazyListScope.cardsHubSheetItems(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        val e = staggeredEntranceFactor(entranceProgress(), start = 0.30f, duration = 0.42f)
+                        alpha = e
+                        translationY = (1f - e) * entranceSlidePx * 0.7f
+                    }
                     .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -376,34 +406,52 @@ internal fun LazyListScope.cardsHubSheetItems(
         if (recentTransactions.isEmpty()) {
             item(key = "hub_empty_tx") {
                 Spacer(modifier = Modifier.height(6.dp))
-                EmptyHubTransactionsCard(
-                    isArabic = isArabic,
-                    palette = palette,
-                    onAddDeposit = onQuickDeposit
-                )
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        val e = staggeredEntranceFactor(entranceProgress(), start = 0.38f, duration = 0.42f)
+                        alpha = e
+                        translationY = (1f - e) * entranceSlidePx * 0.8f
+                    }
+                ) {
+                    EmptyHubTransactionsCard(
+                        isArabic = isArabic,
+                        palette = palette,
+                        onAddDeposit = onQuickDeposit
+                    )
+                }
             }
         } else {
-            items(
+            itemsIndexed(
                 items = recentTransactions,
-                key = { tx -> "hub_tx_${tx.id}" }
-            ) { tx ->
-                SwipeableHubTransactionRow(
-                    transaction = tx,
-                    currencyCode = currencyCode,
-                    isArabic = isArabic,
-                    palette = palette,
-                    isOpened = openedSwipeTxId == tx.id,
-                    onRevealChange = { open ->
-                        onOpenedSwipeTxIdChange(
-                            if (open) tx.id else if (openedSwipeTxId == tx.id) null else openedSwipeTxId
-                        )
-                    },
-                    onEdit = { onEditTransaction(tx) },
-                    onDelete = {
-                        if (openedSwipeTxId == tx.id) onOpenedSwipeTxIdChange(null)
-                        onDeleteTransaction(tx)
+                key = { _, tx -> "hub_tx_${tx.id}" }
+            ) { index, tx ->
+                val cappedIndex = index.coerceAtMost(6)
+                val rowStart = 0.34f + cappedIndex * 0.045f
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        val e = staggeredEntranceFactor(entranceProgress(), start = rowStart, duration = 0.42f)
+                        alpha = e
+                        translationY = (1f - e) * entranceSlidePx * 0.9f
                     }
-                )
+                ) {
+                    SwipeableHubTransactionRow(
+                        transaction = tx,
+                        currencyCode = currencyCode,
+                        isArabic = isArabic,
+                        palette = palette,
+                        isOpened = openedSwipeTxId == tx.id,
+                        onRevealChange = { open ->
+                            onOpenedSwipeTxIdChange(
+                                if (open) tx.id else if (openedSwipeTxId == tx.id) null else openedSwipeTxId
+                            )
+                        },
+                        onEdit = { onEditTransaction(tx) },
+                        onDelete = {
+                            if (openedSwipeTxId == tx.id) onOpenedSwipeTxIdChange(null)
+                            onDeleteTransaction(tx)
+                        }
+                    )
+                }
             }
         }
     }
@@ -433,7 +481,9 @@ internal fun CardsHubStackedDeckOverlay(
     onDragSettle: (Float) -> Unit,
     onFoldRequest: () -> Unit,
     onCardClick: (Int) -> Unit,
-    onCardLongPress: (Int) -> Unit
+    onCardLongPress: (Int) -> Unit,
+    entranceProgress: () -> Float = { 1f },
+    entranceSlidePx: Float = 0f
 ) {
     if (revealEased > 0.02f && !showSyncLoadingSkeleton) {
         Box(
@@ -442,7 +492,7 @@ internal fun CardsHubStackedDeckOverlay(
                 .padding(top = (resolvedDeckTopDp - 14.dp).coerceAtLeast(statusBarTopDp + 40.dp))
                 .height(258.dp)
                 .zIndex(1.5f)
-                .graphicsLayer { alpha = revealEased * 0.42f }
+                .graphicsLayer { alpha = revealEased * 0.42f * staggeredEntranceFactor(entranceProgress(), 0.06f, 0.48f) }
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
@@ -460,10 +510,12 @@ internal fun CardsHubStackedDeckOverlay(
             .padding(top = resolvedDeckTopDp)
             .zIndex(2f)
             .graphicsLayer {
-                alpha = cardAlpha
-                val s = 1f - collapseFraction * 0.08f
+                val e = staggeredEntranceFactor(entranceProgress(), start = 0.06f, duration = 0.48f)
+                alpha = cardAlpha * e
+                val s = (1f - collapseFraction * 0.08f) * (0.955f + 0.045f * e)
                 scaleX = s
                 scaleY = s
+                translationY = (1f - e) * entranceSlidePx * 1.15f
             },
         contentAlignment = Alignment.TopCenter
     ) {

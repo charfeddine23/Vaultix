@@ -44,7 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -264,11 +263,10 @@ internal fun SwipeableHubTransactionRow(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
-    val revealWidthDp = 152.dp
+    val revealWidthDp = 122.dp
     val revealWidthPx = with(density) { revealWidthDp.toPx() }
-    val gapBufferPx = with(density) { 6.dp.toPx() }
-    val maxOverscrollPx = with(density) { 18.dp.toPx() }
-    val slideOffsetPx = with(density) { 14.dp.toPx() }
+    val maxOverscrollPx = with(density) { 16.dp.toPx() }
+    val slideOffsetPx = with(density) { 12.dp.toPx() }
     val swipeSign = if (isRtl) 1f else -1f
     val maxOffsetPx = swipeSign * revealWidthPx
 
@@ -279,19 +277,27 @@ internal fun SwipeableHubTransactionRow(
         if (abs(offsetX.value - target) > 1f) {
             offsetX.animateTo(
                 targetValue = target,
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)
             )
         }
     }
 
     val revealedPx = abs(offsetX.value)
     val openProgress = (revealedPx / revealWidthPx).coerceIn(0f, 1f)
-    val deleteRaw = ((openProgress - 0.14f) / 0.48f).coerceIn(0f, 1f)
-    val deleteEase = 1f - (1f - deleteRaw) * (1f - deleteRaw)
-    val editRaw = ((openProgress - 0.30f) / 0.50f).coerceIn(0f, 1f)
-    val editEase = 1f - (1f - editRaw) * (1f - editRaw)
-    val clipWidthDp = with(density) { (revealedPx - gapBufferPx).coerceAtLeast(0f).toDp() }
-    val actionsInteractive = openProgress >= 0.6f
+    // Staggered pill pop-in: each 48.dp pill only appears once its slot is opening
+    val deleteRaw = ((openProgress - 0.22f) / 0.42f).coerceIn(0f, 1f)
+    val deleteEase = 1f - (1f - deleteRaw) * (1f - deleteRaw) * (1f - deleteRaw)
+    val deletePop = if (deleteRaw <= 0f) 0f else {
+        val t = deleteRaw - 1f
+        1f + 2.1f * t * t * t + 1.1f * t * t
+    }.coerceIn(0f, 1.08f)
+    val editRaw = ((openProgress - 0.46f) / 0.42f).coerceIn(0f, 1f)
+    val editEase = 1f - (1f - editRaw) * (1f - editRaw) * (1f - editRaw)
+    val editPop = if (editRaw <= 0f) 0f else {
+        val t = editRaw - 1f
+        1f + 2.1f * t * t * t + 1.1f * t * t
+    }.coerceIn(0f, 1.08f)
+    val actionsInteractive = openProgress >= 0.65f
 
     val isIncome = transaction.type == TransactionType.INCOME
     val amountColor = if (isIncome) Color(0xFF16A34A) else palette.textPrimary
@@ -304,36 +310,38 @@ internal fun SwipeableHubTransactionRow(
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(16.dp))
     ) {
-        // Clipped Background Action Tray: never bleeds beneath the foreground row's rounded edge
-        if (revealedPx > gapBufferPx + 1f) {
-            Box(
+        // Icon-Only Action Pills: crisp 48.dp rounded squircle buttons that pop in smoothly
+        // strictly inside the revealed gap — zero clipping or text wrapping.
+        if (openProgress > 0.20f) {
+            Row(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .width(clipWidthDp)
-                    .fillMaxHeight()
-                    .padding(vertical = 3.dp)
-                    .clipToBounds(),
-                contentAlignment = Alignment.CenterEnd
+                    .padding(end = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .width(142.dp)
-                        .fillMaxHeight(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (editRaw > 0.01f) {
+                    val editShape = RoundedCornerShape(16.dp)
                     Box(
                         modifier = Modifier
-                            .width(68.dp)
-                            .fillMaxHeight()
+                            .size(48.dp)
                             .graphicsLayer {
                                 alpha = editEase
-                                scaleX = 0.84f + 0.16f * editEase
-                                scaleY = 0.84f + 0.16f * editEase
+                                val s = 0.5f + 0.5f * editPop
+                                scaleX = s
+                                scaleY = s
                                 translationX = -swipeSign * (1f - editEase) * slideOffsetPx
                             }
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.editActionBg)
+                            .clip(editShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        palette.editActionBg,
+                                        palette.editActionBg.copy(alpha = 0.84f)
+                                    )
+                                )
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), editShape)
                             .clickable(enabled = actionsInteractive) {
                                 onRevealChange(false)
                                 onEdit()
@@ -341,38 +349,37 @@ internal fun SwipeableHubTransactionRow(
                             .testTag("cards_hub_tx_edit_${transaction.id}"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = if (isArabic) "تعديل المعاملة" else "Edit transaction",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = if (isArabic) "تعديل" else "Edit",
-                                color = Color.White,
-                                fontFamily = font,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = if (isArabic) "تعديل المعاملة" else "Edit transaction",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
+                }
 
+                if (deleteRaw > 0.01f) {
+                    val deleteShape = RoundedCornerShape(16.dp)
                     Box(
                         modifier = Modifier
-                            .width(68.dp)
-                            .fillMaxHeight()
+                            .size(48.dp)
                             .graphicsLayer {
                                 alpha = deleteEase
-                                scaleX = 0.84f + 0.16f * deleteEase
-                                scaleY = 0.84f + 0.16f * deleteEase
+                                val s = 0.5f + 0.5f * deletePop
+                                scaleX = s
+                                scaleY = s
                                 translationX = -swipeSign * (1f - deleteEase) * slideOffsetPx
                             }
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.deleteActionBg)
+                            .clip(deleteShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        palette.deleteActionBg,
+                                        palette.deleteActionBg.copy(alpha = 0.84f)
+                                    )
+                                )
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), deleteShape)
                             .clickable(enabled = actionsInteractive) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onRevealChange(false)
@@ -381,24 +388,12 @@ internal fun SwipeableHubTransactionRow(
                             .testTag("cards_hub_tx_delete_${transaction.id}"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = if (isArabic) "حذف المعاملة" else "Delete transaction",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Text(
-                                text = if (isArabic) "حذف" else "Delete",
-                                color = Color.White,
-                                fontFamily = font,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = if (isArabic) "حذف المعاملة" else "Delete transaction",
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
+                        )
                     }
                 }
             }

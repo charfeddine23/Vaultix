@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,9 +22,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -35,8 +31,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ui.components.ModalBlurBackdropHost
-import com.example.ui.components.VaultixStartInOverlay
-import com.example.ui.components.VaultixStartInState
 import com.example.ui.components.rememberModalBlurController
 import com.example.ui.i18n.ArabicStrings
 import com.example.ui.i18n.EnglishStrings
@@ -148,17 +142,6 @@ fun MainAppScreen(
 
     val modalBlurController = rememberModalBlurController()
 
-    val disableMotion = userSettings.reduceMotionEnabled || userSettings.powerSavingModeEnabled
-    var showStartIn by remember {
-        mutableStateOf(!VaultixStartInState.hasPlayedInProcess && !disableMotion)
-    }
-    LaunchedEffect(disableMotion) {
-        if (disableMotion && showStartIn) {
-            VaultixStartInState.hasPlayedInProcess = true
-            showStartIn = false
-        }
-    }
-
     CompositionLocalProvider(
         LocalStrings provides activeStrings,
         LocalLayoutDirection provides layoutDirection,
@@ -167,66 +150,56 @@ fun MainAppScreen(
         LocalScreenshotProtection provides isScreenshotProtected,
         LocalModalBlurController provides modalBlurController
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            ModalBlurBackdropHost(
-                controller = modalBlurController,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                AnimatedContent(
-                    targetState = rootStage,
-                    transitionSpec = {
-                        if (disableMotion) {
-                            fadeIn(tween(durationMillis = 0)).togetherWith(fadeOut(tween(durationMillis = 0)))
-                        } else {
-                            (fadeIn(tween(durationMillis = 180, delayMillis = 80, easing = FastOutSlowInEasing)) +
-                                scaleIn(
-                                    initialScale = 0.99f,
-                                    animationSpec = tween(durationMillis = 180, delayMillis = 80, easing = FastOutSlowInEasing)
-                                ))
-                                .togetherWith(
-                                    fadeOut(tween(durationMillis = 80, easing = FastOutSlowInEasing))
-                                )
-                        }
-                    },
-                    label = "app_root_stage_transition"
-                ) { stage ->
-                    if (stage == AppRootStage.AUTHENTICATED_VAULT) {
-                        key(activeVaultSessionKey) {
-                            AuthenticatedVaultContent(
-                                viewModel = viewModel,
-                                userSettings = userSettings,
-                                googleAuthState = googleAuthState,
-                                isArabic = isArabic,
-                                layoutDirection = layoutDirection,
-                                launchIntent = launchIntent,
-                                onConsumeLaunchIntent = onConsumeLaunchIntent,
-                                onSystemStatusBarDarkIconsChanged = onSystemStatusBarDarkIconsChanged
-                            )
-                        }
+        ModalBlurBackdropHost(
+            controller = modalBlurController,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val disableMotion = userSettings.reduceMotionEnabled || userSettings.powerSavingModeEnabled
+            AnimatedContent(
+                targetState = rootStage,
+                transitionSpec = {
+                    if (disableMotion) {
+                        fadeIn(tween(durationMillis = 0)).togetherWith(fadeOut(tween(durationMillis = 0)))
                     } else {
-                        MainAppUnauthenticatedStage(
-                            isLocked = stage == AppRootStage.LOCKED,
-                            isAwaitingLockGate = stage == AppRootStage.AWAITING_LOCK_GATE,
-                            authTransitionState = authTransitionState,
-                            hasLocalAccount = userSettings.hasLocalAccount,
-                            isRestoringCloud = stage == AppRootStage.RESTORING_CLOUD,
+                        (fadeIn(tween(durationMillis = 180, delayMillis = 80, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = 0.99f,
+                                animationSpec = tween(durationMillis = 180, delayMillis = 80, easing = FastOutSlowInEasing)
+                            ))
+                            .togetherWith(
+                                fadeOut(tween(durationMillis = 80, easing = FastOutSlowInEasing))
+                            )
+                    }
+                },
+                label = "app_root_stage_transition"
+            ) { stage ->
+                if (stage == AppRootStage.AUTHENTICATED_VAULT) {
+                    key(activeVaultSessionKey) {
+                        AuthenticatedVaultContent(
+                            viewModel = viewModel,
                             userSettings = userSettings,
                             googleAuthState = googleAuthState,
-                            savedAuthAccount = savedAuthAccount,
                             isArabic = isArabic,
-                            viewModel = viewModel
+                            layoutDirection = layoutDirection,
+                            launchIntent = launchIntent,
+                            onConsumeLaunchIntent = onConsumeLaunchIntent,
+                            onSystemStatusBarDarkIconsChanged = onSystemStatusBarDarkIconsChanged
                         )
                     }
+                } else {
+                    MainAppUnauthenticatedStage(
+                        isLocked = stage == AppRootStage.LOCKED,
+                        isAwaitingLockGate = stage == AppRootStage.AWAITING_LOCK_GATE,
+                        authTransitionState = authTransitionState,
+                        hasLocalAccount = userSettings.hasLocalAccount,
+                        isRestoringCloud = stage == AppRootStage.RESTORING_CLOUD,
+                        userSettings = userSettings,
+                        googleAuthState = googleAuthState,
+                        savedAuthAccount = savedAuthAccount,
+                        isArabic = isArabic,
+                        viewModel = viewModel
+                    )
                 }
-            }
-
-            if (showStartIn) {
-                VaultixStartInOverlay(
-                    onFinished = {
-                        VaultixStartInState.hasPlayedInProcess = true
-                        showStartIn = false
-                    }
-                )
             }
         }
     }

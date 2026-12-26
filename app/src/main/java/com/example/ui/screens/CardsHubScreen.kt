@@ -219,6 +219,24 @@ fun CardsHubScreen(
     var showManageCardsDialog by remember { mutableStateOf(false) }
     var openedSwipeTxId by remember { mutableStateOf<Long?>(null) }
 
+    val disableMotion = userSettings.reduceMotionEnabled || userSettings.powerSavingModeEnabled
+    val entranceProgress = remember {
+        Animatable(if (disableMotion || CardsHubEntranceState.hasAnimatedInProcess) 1f else 0f)
+    }
+    val entranceSlidePx = remember(density) { with(density) { 18.dp.toPx() } }
+    LaunchedEffect(disableMotion) {
+        if (disableMotion) {
+            CardsHubEntranceState.hasAnimatedInProcess = true
+            entranceProgress.snapTo(1f)
+        } else if (!CardsHubEntranceState.hasAnimatedInProcess) {
+            CardsHubEntranceState.hasAnimatedInProcess = true
+            entranceProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 520, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+            )
+        }
+    }
+
     BackHandler(enabled = showManageCardsDialog) {
         showManageCardsDialog = false
     }
@@ -820,37 +838,47 @@ fun CardsHubScreen(
             .nestedScroll(nestedScrollConnection)
     ) {
         // 1. Midnight-to-Royal-Indigo Header (Top Bar + Centered Balance + Delta Pill)
-        CardsHubHeroHeader(
-            userAvatarUrl = userAvatarUrl,
-            userDisplayName = userDisplayName,
-            isArabic = isArabic,
-            pendingSmsCount = pendingSmsCount,
-            hasAppUpdateAvailable = hasAppUpdateAvailable,
-            showSyncLoadingSkeleton = showSyncLoadingSkeleton,
-            syncState = syncState,
-            isOnline = isOnline,
-            palette = palette,
-            heroDisplay = heroDisplay,
-            collapseFraction = collapseFraction,
-            revealEased = revealEased,
-            orderedSlots = orderedSlots,
-            orderedSlotIds = orderedSlotIds,
-            pagerState = pagerState,
-            realmKey = realmKey,
-            scope = scope,
-            haptic = haptic,
-            hasActiveCardReveal = { cardRevealAnim.value > 0.005f },
-            isCollapseInTransition = { collapseAnim.value in 1f..(maxCollapsePx - 1f) },
-            onMeasuredHeaderHeightPx = { measuredHeaderTopPx = it },
-            onVerticalDrag = { dy, allowRevealOpen -> handleUnifiedVerticalDrag(dy, allowRevealOpen) },
-            onSettleCardReveal = { vy -> settleCardReveal(vy) },
-            onSettleSheetCollapse = { vy -> settleSheetCollapse(vy) },
-            onOpenDrawer = onOpenDrawer,
-            onOpenInsights = onOpenInsights,
-            onOpenBaridiMobSync = { onOpenBaridiMobSync() },
-            onOpenUpdateDialog = onOpenUpdateDialog,
-            onToggleStealth = onToggleStealth
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val e = staggeredEntranceFactor(entranceProgress.value, start = 0f, duration = 0.42f)
+                    alpha = 0.35f + 0.65f * e
+                    translationY = (1f - e) * (entranceSlidePx * 0.55f)
+                }
+        ) {
+            CardsHubHeroHeader(
+                userAvatarUrl = userAvatarUrl,
+                userDisplayName = userDisplayName,
+                isArabic = isArabic,
+                pendingSmsCount = pendingSmsCount,
+                hasAppUpdateAvailable = hasAppUpdateAvailable,
+                showSyncLoadingSkeleton = showSyncLoadingSkeleton,
+                syncState = syncState,
+                isOnline = isOnline,
+                palette = palette,
+                heroDisplay = heroDisplay,
+                collapseFraction = collapseFraction,
+                revealEased = revealEased,
+                orderedSlots = orderedSlots,
+                orderedSlotIds = orderedSlotIds,
+                pagerState = pagerState,
+                realmKey = realmKey,
+                scope = scope,
+                haptic = haptic,
+                hasActiveCardReveal = { cardRevealAnim.value > 0.005f },
+                isCollapseInTransition = { collapseAnim.value in 1f..(maxCollapsePx - 1f) },
+                onMeasuredHeaderHeightPx = { measuredHeaderTopPx = it },
+                onVerticalDrag = { dy, allowRevealOpen -> handleUnifiedVerticalDrag(dy, allowRevealOpen) },
+                onSettleCardReveal = { vy -> settleCardReveal(vy) },
+                onSettleSheetCollapse = { vy -> settleSheetCollapse(vy) },
+                onOpenDrawer = onOpenDrawer,
+                onOpenInsights = onOpenInsights,
+                onOpenBaridiMobSync = { onOpenBaridiMobSync() },
+                onOpenUpdateDialog = onOpenUpdateDialog,
+                onToggleStealth = onToggleStealth
+            )
+        }
 
         // Compact Peeking Card Strip shown only when scrolled/collapsed and synced
         if (peekAlpha > 0.02f && !showSyncLoadingSkeleton) {
@@ -877,7 +905,12 @@ fun CardsHubScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = currentSheetTopDp)
-                .zIndex(1f),
+                .zIndex(1f)
+                .graphicsLayer {
+                    val e = staggeredEntranceFactor(entranceProgress.value, start = 0.12f, duration = 0.48f)
+                    alpha = 0.72f + 0.28f * e
+                    translationY = (1f - e) * (entranceSlidePx * 1.1f)
+                },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = palette.sheetBg,
             shadowElevation = androidx.compose.ui.unit.lerp(20.dp, 26.dp, revealEased)
@@ -919,7 +952,9 @@ fun CardsHubScreen(
                         onQuickWithdraw = onQuickWithdraw,
                         onOpenDashboard = onOpenDashboard,
                         onEditTransaction = onEditTransaction,
-                        onDeleteTransaction = onDeleteTransaction
+                        onDeleteTransaction = onDeleteTransaction,
+                        entranceProgress = { entranceProgress.value },
+                        entranceSlidePx = entranceSlidePx
                     )
                 }
             }
@@ -966,7 +1001,9 @@ fun CardsHubScreen(
                     }
                 },
                 onCardClick = { page -> openSlotAction(orderedSlots[page]) },
-                onCardLongPress = { page -> editSlotAction(orderedSlots[page]) }
+                onCardLongPress = { page -> editSlotAction(orderedSlots[page]) },
+                entranceProgress = { entranceProgress.value },
+                entranceSlidePx = entranceSlidePx
             )
         }
     }
