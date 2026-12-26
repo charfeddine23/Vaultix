@@ -112,7 +112,6 @@ import com.example.ui.components.EditCardDialog
 import com.example.ui.components.EditVisaCardDialog
 import com.example.ui.components.EmptyHubTransactionsCard
 import com.example.ui.components.HomeHeroBalanceSkeleton
-import com.example.ui.components.HomeOfflineSyncBanner
 import com.example.ui.components.HomeQuickActionsSkeletonRow
 import com.example.ui.components.HomeRecentTransactionRowSkeleton
 import com.example.ui.components.HomeRecentTransactionsHeaderSkeleton
@@ -126,6 +125,7 @@ import com.example.ui.components.StackedAuraHeroCardDeck
 import com.example.ui.components.StackedCardDisplayModel
 import com.example.ui.components.StackedEdahabiaCardSkeleton
 import com.example.ui.components.SwipeableHubTransactionRow
+import com.example.ui.components.TransactionDetailsDialog
 import com.example.ui.components.VaultixEdgeToEdgeDialog
 import com.example.ui.components.formatCardDigitsDisplay
 import com.example.ui.components.hubDisplayFont
@@ -218,6 +218,7 @@ fun CardsHubScreen(
     var showEditThirdCardDialog by remember { mutableStateOf(false) }
     var showManageCardsDialog by remember { mutableStateOf(false) }
     var openedSwipeTxId by remember { mutableStateOf<Long?>(null) }
+    var viewingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val disableMotion = userSettings.reduceMotionEnabled || userSettings.powerSavingModeEnabled
     val entranceProgress = remember {
@@ -951,6 +952,7 @@ fun CardsHubScreen(
                         onSwitchCardsClick = { showManageCardsDialog = true },
                         onQuickWithdraw = onQuickWithdraw,
                         onOpenDashboard = onOpenDashboard,
+                        onViewTransaction = { tx -> viewingTransaction = tx },
                         onEditTransaction = onEditTransaction,
                         onDeleteTransaction = onDeleteTransaction,
                         entranceProgress = { entranceProgress.value },
@@ -1004,6 +1006,13 @@ fun CardsHubScreen(
                 onCardLongPress = { page -> editSlotAction(orderedSlots[page]) },
                 entranceProgress = { entranceProgress.value },
                 entranceSlidePx = entranceSlidePx
+            )
+        }
+
+        viewingTransaction?.let { tx ->
+            TransactionDetailsDialog(
+                transaction = tx,
+                onDismiss = { viewingTransaction = null }
             )
         }
     }

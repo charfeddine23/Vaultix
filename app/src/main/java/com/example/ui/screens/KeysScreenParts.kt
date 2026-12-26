@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.PasswordAnalysis
 import com.example.data.VaultKeyEntry
 import com.example.ui.components.AuraPillTextField
+import com.example.ui.components.AuraSwipeableActionContainer
 import com.example.ui.components.CardHubSurfacePalette
 import com.example.ui.components.GlassPill
 import com.example.ui.components.LiquidEmptyStateCard
@@ -226,11 +227,15 @@ internal fun LazyListScope.vaultKeyListItems(
     revealedKeyIds: Set<String>,
     expandedKeyIds: Set<String>,
     selectedKeyId: String?,
+    openedSwipeKeyId: String?,
+    onOpenedSwipeKeyChange: (String?) -> Unit,
     isStealth: Boolean,
     isArabic: Boolean,
     onSelectKeyForActions: (String?) -> Unit,
     onToggleExpandKey: (String) -> Unit,
     onTogglePinKey: (String) -> Unit,
+    onEditKey: (VaultKeyEntry) -> Unit,
+    onDeleteKeyRequest: (VaultKeyEntry) -> Unit,
     toggleRevealWithStepUp: (String) -> Unit,
     copyToClipboard: (label: String, text: String, msg: String) -> Unit
 ) {
@@ -259,6 +264,7 @@ internal fun LazyListScope.vaultKeyListItems(
             val isVisible = !isStealth && (entry.id in revealedKeyIds)
             val isExpanded = entry.id in expandedKeyIds
             val isSelected = selectedKeyId == entry.id
+            val isSwipeOpen = openedSwipeKeyId == entry.id
             Box(
                 modifier = Modifier.animateItem(
                     placementSpec = spring(
@@ -267,43 +273,67 @@ internal fun LazyListScope.vaultKeyListItems(
                     )
                 )
             ) {
-                VaultKeyRowCard(
-                    entry = entry,
-                    analysis = analysis,
-                    isVisible = isVisible,
-                    isExpanded = isExpanded,
-                    isSelected = isSelected,
-                    isStealth = isStealth,
-                    isArabic = isArabic,
-                    onToggleExpand = {
-                        if (selectedKeyId != null) {
-                            onSelectKeyForActions(if (isSelected) null else entry.id)
-                        } else {
-                            onToggleExpandKey(entry.id)
+                AuraSwipeableActionContainer(
+                    itemKey = entry.id,
+                    isOpened = isSwipeOpen,
+                    onRevealChange = { open ->
+                        if (open) {
+                            onOpenedSwipeKeyChange(entry.id)
+                        } else if (openedSwipeKeyId == entry.id) {
+                            onOpenedSwipeKeyChange(null)
                         }
                     },
-                    onTogglePin = { onTogglePinKey(entry.id) },
-                    onToggleReveal = { toggleRevealWithStepUp(entry.id) },
-                    onHoldActions = {
-                        onSelectKeyForActions(if (isSelected) null else entry.id)
+                    onEdit = {
+                        onOpenedSwipeKeyChange(null)
+                        onEditKey(entry)
                     },
-                    onCopyUsername = {
-                        if (entry.username.isNotBlank()) {
+                    onDelete = {
+                        onOpenedSwipeKeyChange(null)
+                        onDeleteKeyRequest(entry)
+                    },
+                    editTag = "key_edit_${entry.id}",
+                    deleteTag = "key_delete_${entry.id}"
+                ) {
+                    VaultKeyRowCard(
+                        entry = entry,
+                        analysis = analysis,
+                        isVisible = isVisible,
+                        isExpanded = isExpanded,
+                        isSelected = isSelected,
+                        isStealth = isStealth,
+                        isArabic = isArabic,
+                        onToggleExpand = {
+                            if (openedSwipeKeyId != null) {
+                                onOpenedSwipeKeyChange(null)
+                            } else if (selectedKeyId != null) {
+                                onSelectKeyForActions(if (isSelected) null else entry.id)
+                            } else {
+                                onToggleExpandKey(entry.id)
+                            }
+                        },
+                        onTogglePin = {
+                            onOpenedSwipeKeyChange(null)
+                            onTogglePinKey(entry.id)
+                        },
+                        onToggleReveal = { toggleRevealWithStepUp(entry.id) },
+                        onCopyUsername = {
+                            if (entry.username.isNotBlank()) {
+                                copyToClipboard(
+                                    "Username",
+                                    entry.username,
+                                    if (isArabic) "تم نسخ اسم المستخدم ✓" else "Username copied ✓"
+                                )
+                            }
+                        },
+                        onCopySecret = {
                             copyToClipboard(
-                                "Username",
-                                entry.username,
-                                if (isArabic) "تم نسخ اسم المستخدم ✓" else "Username copied ✓"
+                                entry.label,
+                                entry.secretValue,
+                                if (isArabic) "تم نسخ كلمة السر ✓" else "Password copied ✓"
                             )
                         }
-                    },
-                    onCopySecret = {
-                        copyToClipboard(
-                            entry.label,
-                            entry.secretValue,
-                            if (isArabic) "تم نسخ كلمة السر ✓" else "Password copied ✓"
-                        )
-                    }
-                )
+                    )
+                }
             }
         }
     }

@@ -98,7 +98,6 @@ internal fun VaultKeyRowCard(
     onToggleExpand: () -> Unit,
     onToggleReveal: () -> Unit,
     onTogglePin: () -> Unit,
-    onHoldActions: () -> Unit,
     onCopyUsername: () -> Unit,
     onCopySecret: () -> Unit
 ) {
@@ -130,7 +129,7 @@ internal fun VaultKeyRowCard(
             )
             didTriggerLongPress = true
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            onHoldActions()
+            onTogglePin()
         } else {
             holdAnim.snapTo(0f)
             if (didTriggerLongPress) {
@@ -268,30 +267,23 @@ internal fun VaultKeyRowCard(
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(4.dp))
-
-                    IconButton(
-                        onClick = onTogglePin,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("pin_key_${entry.id}")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (entry.isPinned) colors.adaptiveAmber.copy(alpha = 0.16f)
-                                    else Color.Transparent
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (entry.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                                contentDescription = if (isArabic) "تثبيت التطبيق في الأعلى" else "Pin app to top",
-                                tint = if (entry.isPinned) colors.adaptiveAmber else colors.textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
+                    AnimatedVisibility(visible = entry.isPinned) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.adaptiveAmber.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PushPin,
+                                    contentDescription = if (isArabic) "مثبت (اضغط مطولاً لإلغاء التثبيت)" else "Pinned (long press to unpin)",
+                                    tint = colors.adaptiveAmber,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
                 }

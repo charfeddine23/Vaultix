@@ -251,6 +251,7 @@ internal fun SwipeableHubTransactionRow(
     palette: CardHubSurfacePalette,
     isOpened: Boolean,
     onRevealChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -455,7 +456,7 @@ internal fun SwipeableHubTransactionRow(
                     if (isOpened) {
                         onRevealChange(false)
                     } else {
-                        onEdit()
+                        onClick()
                     }
                 }
                 .padding(horizontal = 4.dp, vertical = 10.dp)

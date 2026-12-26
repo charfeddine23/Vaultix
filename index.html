@@ -2744,6 +2744,15 @@
       });
       return out;
     }
+    function isProcessedSmsKey(rawId, processedSet, addedSourceIds) {
+      const base = canonicalSmsKey(rawId);
+      if (!base) return false;
+      if (addedSourceIds && addedSourceIds.has(base)) return true;
+      return processedSet.has(rawId) ||
+        processedSet.has(base) ||
+        processedSet.has(`bal_op_${base}`) ||
+        processedSet.has(`added_log_${base}`);
+    }
 
     function saveLocalSnapshot() {
       const targetKey = activeSnapshotStorageKey();
@@ -3925,6 +3934,17 @@
           mergedSmsSync.processedSmsKeysJson = incomingReset
             ? "[]"
             : mergeProcessedSmsKeysJson(incoming.processedSmsKeysJson, prevSmsSync.processedSmsKeysJson).json;
+          if (!incomingReset && mergedSmsSync.pendingSmsSuggestionsJson && mergedSmsSync.pendingSmsSuggestionsJson !== "[]") {
+            const processedSet = new Set(safeJsonParse(mergedSmsSync.processedSmsKeysJson, []));
+            const addedSourceIds = getAddedSourceSmsIdSet();
+            const parsedPending = safeJsonParse(mergedSmsSync.pendingSmsSuggestionsJson, []);
+            if (Array.isArray(parsedPending)) {
+              const filteredPending = parsedPending.filter((item) => item && !isProcessedSmsKey(item.id, processedSet, addedSourceIds));
+              if (filteredPending.length !== parsedPending.length) {
+                mergedSmsSync.pendingSmsSuggestionsJson = JSON.stringify(filteredPending);
+              }
+            }
+          }
           S.smsSync = mergedSmsSync;
           rebuildParsedCaches();
           saveLocalSnapshot();
@@ -5620,7 +5640,7 @@
       const sign = tx.type === "INCOME" ? "+" : "-";
       const col = tx.type === "INCOME" ? "var(--success)" : "var(--error)";
       return `
-        <div class="tx-row">
+        <div class="tx-row" data-action="view-tx" data-id="${esc(tx.id)}" style="cursor:pointer;" title="${esc(tr("Tap to view details", "اضغط لعرض التفاصيل"))}">
           <div style="display:flex;align-items:center;gap:12px;min-width:0;">
             <div style="width:40px;height:40px;border-radius:13px;background:${hexWithAlpha(cat.color, 0.16)};border:1px solid ${hexWithAlpha(cat.color, 0.3)};display:grid;place-items:center;font-size:18px;flex-shrink:0;">${cat.icon}</div>
             <div style="min-width:0;">
@@ -6268,20 +6288,19 @@
         const strColor = str.level === "STRONG" ? "var(--success)" : str.level === "GOOD" ? "#38BDF8" : str.level === "FAIR" ? "var(--warning)" : "var(--error)";
         const revealed = Boolean(S.revealedKeyIds[k.id]);
         return `
-          <div class="glass-card col-gap" style="gap:12px;">
+          <div class="glass-card col-gap" style="gap:12px;transition:transform .18s ease;" data-longpress-pin="key" data-id="${esc(k.id)}" title="${esc(tr("Long press to pin/unpin", "اضغط مطولاً للتثبيت أو إلغاء التثبيت"))}">
             <div class="row-between">
               <div style="display:flex;align-items:center;gap:12px;min-width:0;">
                 <div style="width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,${preset.c1},${preset.c2});color:#fff;display:grid;place-items:center;font-family:var(--font-display);font-weight:800;font-size:13px;flex-shrink:0;box-shadow:0 8px 20px ${hexWithAlpha(preset.c1, 0.35)};">${esc(preset.mono)}</div>
                 <div style="min-width:0;">
                   <div style="font-weight:800;font-size:15px;display:flex;align-items:center;gap:6px;">
                     <span>${esc(k.label || tr(preset.en, preset.ar))}</span>
-                    ${k.isPinned ? `<span class="badge badge-primary">${tr("Pinned", "مثبت")}</span>` : ""}
+                    ${k.isPinned ? `<span class="badge badge-primary" style="display:inline-flex;align-items:center;gap:4px;">${svgIcon("pin", 11)} ${tr("Pinned", "مثبت")}</span>` : ""}
                   </div>
                   <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${esc(k.username || "—")} • <span style="color:${strColor};font-weight:700;">${str.level} (${str.score}%)</span></div>
                 </div>
               </div>
               <div class="row-wrap" style="gap:6px;">
-                <button class="icon-btn ${k.isPinned ? "btn-primary" : ""}" style="width:34px;height:34px;border-radius:10px;" data-action="pin-key" data-id="${esc(k.id)}" title="${esc(tr("Pin", "تثبيت"))}">${svgIcon("pin", 15)}</button>
                 <button class="icon-btn" style="width:34px;height:34px;border-radius:10px;" data-action="open-modal" data-modal="key" data-id="${esc(k.id)}" title="${esc(tr("Edit", "تعديل"))}">${svgIcon("edit", 15)}</button>
                 <button class="icon-btn" style="width:34px;height:34px;border-radius:10px;color:var(--error);" data-action="delete-key" data-id="${esc(k.id)}" title="${esc(tr("Delete", "حذف"))}">${svgIcon("trash", 15)}</button>
               </div>
@@ -6343,20 +6362,19 @@
         const name = [c.firstName, c.lastName].filter(Boolean).join(" ") || c.holderName || tr("Postal Holder", "صاحب الحساب");
         const ripText = formatRipGrouped(c.ripFull || "");
         return `
-          <div class="glass-card col-gap" style="gap:12px;">
+          <div class="glass-card col-gap" style="gap:12px;transition:transform .18s ease;" data-longpress-pin="ccp" data-id="${esc(c.id)}" title="${esc(tr("Long press to pin/unpin", "اضغط مطولاً للتثبيت أو إلغاء التثبيت"))}">
             <div class="row-between">
               <div style="display:flex;align-items:center;gap:12px;">
                 <div class="kpi-ic" style="width:42px;height:42px;border-radius:13px;background:color-mix(in srgb,var(--cyan) 16%,transparent);color:var(--cyan);">${svgIcon("mail", 18)}</div>
                 <div>
                   <div style="font-weight:800;font-size:15.5px;display:flex;align-items:center;gap:6px;">
                     <span>${esc(name)}</span>
-                    ${c.isPinned ? `<span class="badge badge-primary">${tr("Pinned", "مثبت")}</span>` : ""}
+                    ${c.isPinned ? `<span class="badge badge-primary" style="display:inline-flex;align-items:center;gap:4px;">${svgIcon("pin", 11)} ${tr("Pinned", "مثبت")}</span>` : ""}
                   </div>
                   ${c.agencyNote ? `<div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${esc(c.agencyNote)}</div>` : ""}
                 </div>
               </div>
               <div class="row-wrap" style="gap:6px;">
-                <button class="icon-btn ${c.isPinned ? "btn-primary" : ""}" style="width:34px;height:34px;border-radius:10px;" data-action="pin-ccp" data-id="${esc(c.id)}" title="${esc(tr("Pin", "تثبيت"))}">${svgIcon("pin", 15)}</button>
                 <button class="icon-btn" style="width:34px;height:34px;border-radius:10px;" data-action="open-modal" data-modal="ccp" data-id="${esc(c.id)}" title="${esc(tr("Edit", "تعديل"))}">${svgIcon("edit", 15)}</button>
                 <button class="icon-btn" style="width:34px;height:34px;border-radius:10px;color:var(--error);" data-action="delete-ccp" data-id="${esc(c.id)}" title="${esc(tr("Delete", "حذف"))}">${svgIcon("trash", 15)}</button>
               </div>
@@ -7309,7 +7327,50 @@
       if (!root) return;
       let title = "", body = "";
 
-      if (type === "tx") {
+      if (type === "txView") {
+        const tx = ctx.txId ? S.transactions.find((t) => t.id === ctx.txId) : null;
+        if (!tx) return;
+        const txType = tx.type || "EXPENSE";
+        const isInc = txType === "INCOME";
+        const list = isInc ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+        const cat = list.find((c) => c.id === tx.category) || { icon: isInc ? "💰" : "🧾", en: tx.category || "Other", ar: tx.category || "أخرى", color: "#94A3B8" };
+        title = tr("Transaction Details", "تفاصيل العملية");
+        body = `
+          <div class="col-gap">
+            <div class="seg-tabs" style="pointer-events:none;">
+              <div class="seg-tab ${isInc ? "active" : ""}" style="${isInc ? "" : "opacity:.55;"}">${tr("Income", "دخل")}</div>
+              <div class="seg-tab ${!isInc ? "active" : ""}" style="${!isInc ? "" : "opacity:.55;"}">${tr("Expense", "مصروف")}</div>
+            </div>
+            <div class="field">
+              <label>${tr("Amount (DZD)", "المبلغ (دج)")}</label>
+              <div class="tabular-nums" style="padding:11px 14px;border-radius:12px;background:var(--glass-surface);border:1px solid var(--border-subtle);font-weight:800;font-size:17px;color:${isInc ? "var(--success)" : "var(--error)"};">${esc(fmtDzd(tx.amount))}</div>
+            </div>
+            <div class="field">
+              <label>${tr("Title", "العنوان")}</label>
+              <div style="padding:11px 14px;border-radius:12px;background:var(--glass-surface);border:1px solid var(--border-subtle);font-weight:700;font-size:14.5px;">${esc(tx.title || "—")}</div>
+            </div>
+            <div class="row-between" style="padding:11px 14px;border-radius:12px;background:var(--glass-surface);border:1px solid var(--border-subtle);">
+              <span style="font-size:12.5px;color:var(--text-muted);font-weight:600;">${tr("Category", "الفئة")}</span>
+              <span class="badge" style="background:${hexWithAlpha(cat.color, 0.16)};border:1px solid ${hexWithAlpha(cat.color, 0.35)};color:${cat.color};">${cat.icon} ${esc(tr(cat.en, cat.ar))}</span>
+            </div>
+            <div class="row-between" style="padding:11px 14px;border-radius:12px;background:var(--glass-surface);border:1px solid var(--border-subtle);">
+              <span style="font-size:12.5px;color:var(--text-muted);font-weight:600;">${tr("Date & Time", "التاريخ والوقت")}</span>
+              <span class="tabular-nums" style="font-size:13px;font-weight:700;">${esc(fmtDateTime(tx.dateMillis))}</span>
+            </div>
+            ${(tx.paidFromSavings || tx.salaryCredit) ? `
+              <div class="row-wrap" style="gap:6px;">
+                ${tx.paidFromSavings ? `<span class="badge badge-primary">${tr("From Savings", "من الادخار")}</span>` : ""}
+                ${tx.salaryCredit ? `<span class="badge badge-success">${tr("Salary", "راتب")}</span>` : ""}
+              </div>
+            ` : ""}
+            <div class="field">
+              <label>${tr("Note", "ملاحظة")}</label>
+              <div style="padding:11px 14px;border-radius:12px;background:var(--glass-surface);border:1px solid var(--border-subtle);font-size:13.5px;color:${tx.note ? "var(--text-primary)" : "var(--text-muted)"};">${esc(tx.note || tr("No note", "لا توجد ملاحظة"))}</div>
+            </div>
+            <button type="button" class="btn btn-primary" data-action="close-modal">${tr("Close", "إغلاق")}</button>
+          </div>
+        `;
+      } else if (type === "tx") {
         const tx = ctx.txId ? S.transactions.find((t) => t.id === ctx.txId) : null;
         const txType = tx?.type || ctx.txType || "EXPENSE";
         const cats = txType === "INCOME" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
@@ -7777,7 +7838,63 @@
     // ------------------------------------------------------------------
     // 17. EVENT DELEGATION & ACTIONS
     // ------------------------------------------------------------------
+    let __longPressPinTimer = null;
+    let __longPressPinCard = null;
+    let __suppressNextClickAfterLongPress = false;
+    function cancelLongPressPin() {
+      if (__longPressPinTimer) { clearTimeout(__longPressPinTimer); __longPressPinTimer = null; }
+      if (__longPressPinCard) { __longPressPinCard.style.transform = ""; __longPressPinCard = null; }
+    }
+    document.addEventListener("pointerdown", (e) => {
+      if (e.button && e.button !== 0) return;
+      if (e.target.closest("button, a, input, select, textarea")) return;
+      const card = e.target.closest("[data-longpress-pin]");
+      if (!card) return;
+      cancelLongPressPin();
+      __longPressPinCard = card;
+      card.style.transform = "scale(0.985)";
+      const kind = card.dataset.longpressPin;
+      const itemId = card.dataset.id;
+      __longPressPinTimer = setTimeout(async () => {
+        __suppressNextClickAfterLongPress = true;
+        cancelLongPressPin();
+        if (navigator.vibrate) try { navigator.vibrate(22); } catch {}
+        if (kind === "key") {
+          const k = S.vaultKeys.find((x) => x.id === itemId);
+          if (k) {
+            k.isPinned = !k.isPinned;
+            S.secrets.vaultKeysJson = JSON.stringify(S.vaultKeys);
+            showToast(k.isPinned ? tr("Pinned to top ✓", "تم التثبيت في الأعلى ✓") : tr("Unpinned", "تم إلغاء التثبيت"));
+            await pushCloudSecrets();
+            render();
+          }
+        } else if (kind === "ccp") {
+          const c = S.ccpAccounts.find((x) => x.id === itemId);
+          if (c) {
+            c.isPinned = !c.isPinned;
+            S.secrets.ccpAccountsJson = JSON.stringify(S.ccpAccounts);
+            showToast(c.isPinned ? tr("Pinned to top ✓", "تم التثبيت في الأعلى ✓") : tr("Unpinned", "تم إلغاء التثبيت"));
+            await pushCloudSecrets();
+            render();
+          }
+        }
+      }, 500);
+    });
+    document.addEventListener("pointerup", cancelLongPressPin);
+    document.addEventListener("pointercancel", cancelLongPressPin);
+    document.addEventListener("pointermove", (e) => {
+      if (__longPressPinCard && (Math.abs(e.movementX || 0) > 6 || Math.abs(e.movementY || 0) > 6)) {
+        cancelLongPressPin();
+      }
+    });
+
     document.addEventListener("click", async (e) => {
+      if (__suppressNextClickAfterLongPress) {
+        __suppressNextClickAfterLongPress = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const navBtn = e.target.closest("[data-nav]");
       if (navBtn) { navigate(navBtn.dataset.nav); return; }
 
@@ -7941,6 +8058,7 @@
         }
         return;
       }
+      if (act === "view-tx") { openModal("txView", { txId: actEl.dataset.id }); return; }
       if (act === "edit-tx") { openModal("tx", { txId: actEl.dataset.id }); return; }
       if (act === "delete-tx") {
         const txId = actEl.dataset.id;

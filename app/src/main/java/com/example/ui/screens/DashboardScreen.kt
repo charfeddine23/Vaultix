@@ -59,6 +59,7 @@ import com.example.sms.AlgPosteSmsInboxScanner
 import com.example.sms.SmsSuggestionEntry
 import com.example.ui.components.AddTransactionDialog
 import com.example.ui.components.AuraSwipeableActionContainer
+import com.example.ui.components.TransactionDetailsDialog
 import com.example.ui.components.GlassCard
 import com.example.ui.components.LiquidEmptyStateCard
 import com.example.ui.components.QuickActionButton
@@ -118,6 +119,7 @@ fun DashboardScreen(
     val context = LocalContext.current
 
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var viewingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var openedSwipeTxId by remember { mutableStateOf<Long?>(null) }
 
     // Auto-read latest Alg Post balance from ALG Poste / BaridiMob SMS once on dashboard load if permission is granted
@@ -238,6 +240,7 @@ fun DashboardScreen(
                                 transaction = item,
                                 currencyCode = strings.currencyCode,
                                 onDelete = { onDeleteTransaction(item) },
+                                onClick = { viewingTransaction = item },
                                 onEdit = { editingTransaction = item },
                                 isOpened = openedSwipeTxId == item.id,
                                 onRevealChange = { opened ->
@@ -340,6 +343,7 @@ fun DashboardScreen(
                             transaction = item,
                             currencyCode = strings.currencyCode,
                             onDelete = { onDeleteTransaction(item) },
+                            onClick = { viewingTransaction = item },
                             onEdit = { editingTransaction = item },
                             isOpened = openedSwipeTxId == item.id,
                             onRevealChange = { opened ->
@@ -363,6 +367,13 @@ fun DashboardScreen(
                     onUpdateTransaction(updated)
                     editingTransaction = null
                 }
+            )
+        }
+
+        viewingTransaction?.let { targetTx ->
+            TransactionDetailsDialog(
+                transaction = targetTx,
+                onDismiss = { viewingTransaction = null }
             )
         }
     }
@@ -519,6 +530,7 @@ fun TransactionRowItem(
     transaction: TransactionEntity,
     currencyCode: String,
     onDelete: () -> Unit,
+    onClick: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     isOpened: Boolean = false,
     onRevealChange: (Boolean) -> Unit = {}
@@ -549,8 +561,10 @@ fun TransactionRowItem(
                     shape = RoundedCornerShape(18.dp)
                 )
                 .then(
-                    if (onEdit != null) {
-                        Modifier.clickable { onEdit() }
+                    if (onClick != null) {
+                        Modifier.clickable {
+                            if (isOpened) onRevealChange(false) else onClick()
+                        }
                     } else {
                         Modifier
                     }

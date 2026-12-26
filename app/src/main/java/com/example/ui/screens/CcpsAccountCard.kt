@@ -95,7 +95,6 @@ internal fun CcpAccountCard(
     onToggleExpand: () -> Unit,
     onToggleDigitsVisibility: () -> Unit,
     onTogglePin: () -> Unit,
-    onHoldActions: () -> Unit,
     onCopyName: () -> Unit,
     onCopyCcp: () -> Unit,
     onCopyRip: () -> Unit,
@@ -130,7 +129,7 @@ internal fun CcpAccountCard(
             )
             didTriggerLongPress = true
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            onHoldActions()
+            onTogglePin()
         } else {
             holdAnim.snapTo(0f)
             if (didTriggerLongPress) {
@@ -275,30 +274,23 @@ internal fun CcpAccountCard(
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(4.dp))
-
-                    IconButton(
-                        onClick = onTogglePin,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("pin_ccp_${account.id}")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (account.isPinned) colors.adaptiveAmber.copy(alpha = 0.16f)
-                                    else Color.Transparent
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (account.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                                contentDescription = if (isArabic) "تثبيت في الأعلى" else "Pin to top",
-                                tint = if (account.isPinned) colors.adaptiveAmber else colors.textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
+                    AnimatedVisibility(visible = account.isPinned) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.adaptiveAmber.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PushPin,
+                                    contentDescription = if (isArabic) "مثبت (اضغط مطولاً لإلغاء التثبيت)" else "Pinned (long press to unpin)",
+                                    tint = colors.adaptiveAmber,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
                 }

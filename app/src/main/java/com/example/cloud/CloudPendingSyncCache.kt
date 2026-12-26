@@ -38,7 +38,8 @@ object CloudPendingSyncCache {
     data class CloudSmsConfigSnapshot(
         val baridiMobSmsSyncEnabled: Boolean = false,
         val smsSyncBaselineTimestampMillis: Long = 0L,
-        val language: String = "en"
+        val language: String = "en",
+        val processedSmsKeysJson: String = "[]"
     )
 
     data class CloudQueuedSmsItem(
@@ -309,7 +310,8 @@ object CloudPendingSyncCache {
         uid: String,
         baridiMobSmsSyncEnabled: Boolean,
         smsSyncBaselineTimestampMillis: Long,
-        language: String
+        language: String,
+        processedSmsKeysJson: String = "[]"
     ) {
         val cleanUid = uid.trim()
         if (cleanUid.isEmpty()) return
@@ -318,7 +320,8 @@ object CloudPendingSyncCache {
                 CloudSmsConfigSnapshot(
                     baridiMobSmsSyncEnabled = baridiMobSmsSyncEnabled,
                     smsSyncBaselineTimestampMillis = smsSyncBaselineTimestampMillis,
-                    language = language
+                    language = language,
+                    processedSmsKeysJson = processedSmsKeysJson
                 )
             )
             val encrypted = VaultCryptoManager.encryptCloudVaultSecrets(json, cleanUid)
@@ -692,10 +695,33 @@ object CloudPendingSyncCache {
             } else {
                 cloud.baridiMobSmsSyncEnabled
             },
-            pendingSmsSuggestionsJson = if ("pendingSmsSuggestionsJson" in dirtyFields || (cloud.pendingSmsSuggestionsJson == "[]" && localPending.pendingSmsSuggestionsJson != "[]")) {
-                localPending.pendingSmsSuggestionsJson
-            } else {
-                cloud.pendingSmsSuggestionsJson
+            pendingSmsSuggestionsJson = run {
+                val explicitFreshReset = "smsSyncBaselineTimestampMillis" in dirtyFields &&
+                    localPending.smsSyncBaselineTimestampMillis > cloud.smsSyncBaselineTimestampMillis &&
+                    localPending.processedSmsKeysJson.trim() in setOf("", "[]")
+                val rawPendingJson = if ("pendingSmsSuggestionsJson" in dirtyFields || (cloud.pendingSmsSuggestionsJson == "[]" && localPending.pendingSmsSuggestionsJson != "[]")) {
+                    localPending.pendingSmsSuggestionsJson
+                } else {
+                    cloud.pendingSmsSuggestionsJson
+                }
+                if (explicitFreshReset || rawPendingJson.isBlank() || rawPendingJson == "[]") {
+                    rawPendingJson.ifBlank { "[]" }
+                } else {
+                    val mergedProcessedJson = com.example.sms.AlgPosteSmsCodec.mergeProcessedKeysJson(
+                        cloud.processedSmsKeysJson,
+                        localPending.processedSmsKeysJson
+                    )
+                    val processedSet = com.example.sms.AlgPosteSmsCodec.parseProcessedKeys(mergedProcessedJson)
+                    val parsedSuggestions = com.example.sms.AlgPosteSmsCodec.parseSuggestions(rawPendingJson)
+                    val remaining = parsedSuggestions.filterNot {
+                        com.example.sms.AlgPosteSmsCodec.isProcessedKey(it.id, processedSet)
+                    }
+                    if (remaining.size == parsedSuggestions.size) {
+                        rawPendingJson
+                    } else {
+                        com.example.sms.AlgPosteSmsCodec.encodeSuggestions(remaining)
+                    }
+                }
             },
             processedSmsKeysJson = run {
                 val explicitFreshReset = "smsSyncBaselineTimestampMillis" in dirtyFields &&

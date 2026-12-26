@@ -192,6 +192,7 @@ fun KeysScreen(
     onUpdateKey: (keyId: String, label: String, username: String, secretValue: String, category: String, note: String, isPinned: Boolean, appPresetId: String) -> Unit,
     onTogglePinKey: (String) -> Unit = {},
     onDeleteKey: (String) -> Unit,
+    onRequestDeleteKey: (VaultKeyEntry) -> Unit = { onDeleteKey(it.id) },
     userAvatarUrl: String? = null,
     userDisplayName: String = userSettings.localUsername.ifBlank {
         listOf(userSettings.firstName, userSettings.lastName).filter { it.isNotBlank() }.joinToString(" ")
@@ -286,6 +287,7 @@ fun KeysScreen(
 
     var showAddOrEditDialog by remember { mutableStateOf(false) }
     var editingKey by remember { mutableStateOf<VaultKeyEntry?>(null) }
+    var openedSwipeKeyId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(editRequestedKeyId, keys) {
         val requestedId = editRequestedKeyId
@@ -363,8 +365,12 @@ fun KeysScreen(
     val hubPalette = rememberCardHubPalette(colors.isDark)
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = selectedKeyId != null) {
-        onSelectKeyForActions(null)
+    BackHandler(enabled = selectedKeyId != null || openedSwipeKeyId != null) {
+        if (openedSwipeKeyId != null) {
+            openedSwipeKeyId = null
+        } else {
+            onSelectKeyForActions(null)
+        }
     }
 
     val pinnedKeys = remember(analyzedItems) {
@@ -791,11 +797,18 @@ fun KeysScreen(
                         revealedKeyIds = revealedKeyIds,
                         expandedKeyIds = expandedKeyIds,
                         selectedKeyId = selectedKeyId,
+                        openedSwipeKeyId = openedSwipeKeyId,
+                        onOpenedSwipeKeyChange = { openedSwipeKeyId = it },
                         isStealth = isStealth,
                         isArabic = isArabic,
                         onSelectKeyForActions = onSelectKeyForActions,
                         onToggleExpandKey = onToggleExpandKey,
                         onTogglePinKey = onTogglePinKey,
+                        onEditKey = { entry ->
+                            editingKey = entry
+                            showAddOrEditDialog = true
+                        },
+                        onDeleteKeyRequest = onRequestDeleteKey,
                         toggleRevealWithStepUp = ::toggleRevealWithStepUp,
                         copyToClipboard = ::copyToClipboard
                     )
@@ -827,11 +840,18 @@ fun KeysScreen(
                     revealedKeyIds = revealedKeyIds,
                     expandedKeyIds = expandedKeyIds,
                     selectedKeyId = selectedKeyId,
+                    openedSwipeKeyId = openedSwipeKeyId,
+                    onOpenedSwipeKeyChange = { openedSwipeKeyId = it },
                     isStealth = isStealth,
                     isArabic = isArabic,
                     onSelectKeyForActions = onSelectKeyForActions,
                     onToggleExpandKey = onToggleExpandKey,
                     onTogglePinKey = onTogglePinKey,
+                    onEditKey = { entry ->
+                        editingKey = entry
+                        showAddOrEditDialog = true
+                    },
+                    onDeleteKeyRequest = onRequestDeleteKey,
                     toggleRevealWithStepUp = ::toggleRevealWithStepUp,
                     copyToClipboard = ::copyToClipboard
                 )

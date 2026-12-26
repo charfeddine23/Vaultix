@@ -639,7 +639,8 @@ class VaultixViewModel(application: Application) : AndroidViewModel(application)
                         uid = uid,
                         baridiMobSmsSyncEnabled = updated.baridiMobSmsSyncEnabled,
                         smsSyncBaselineTimestampMillis = updated.smsSyncBaselineTimestampMillis,
-                        language = updated.language
+                        language = updated.language,
+                        processedSmsKeysJson = updated.processedSmsKeysJson
                     )
                     val deltaFields = CloudPendingSyncCache.computeChangedSettingFields(prev, updated)
                     val deletedKeyDelta = CloudPendingSyncCache.computeDeletedVaultKeyIds(prev.vaultKeysJson, updated.vaultKeysJson)

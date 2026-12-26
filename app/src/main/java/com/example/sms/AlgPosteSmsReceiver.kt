@@ -108,9 +108,14 @@ class AlgPosteSmsReceiver : BroadcastReceiver() {
                     AlgPosteSmsLiveEvents.notifyCloudSmsArrived(cloudUid)
 
                     if (syncEnabled) {
-                        val processedKeys = pendingSettings?.processedSmsKeysJson
-                            ?.let { AlgPosteSmsCodec.parseProcessedKeys(it) }
-                            ?: emptySet()
+                        val processedKeys = buildSet {
+                            pendingSettings?.processedSmsKeysJson?.let {
+                                addAll(AlgPosteSmsCodec.parseProcessedKeys(it))
+                            }
+                            smsConfig?.processedSmsKeysJson?.let {
+                                addAll(AlgPosteSmsCodec.parseProcessedKeys(it))
+                            }
+                        }
                         val allowForTimestamp = baselineMillis <= 0L || latestTimestamp > baselineMillis
                         if (allowForTimestamp) {
                             val firstSuggestion = matchedCloudMessages.firstNotNullOfOrNull { item ->

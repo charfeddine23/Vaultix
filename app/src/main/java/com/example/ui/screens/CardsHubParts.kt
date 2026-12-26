@@ -35,7 +35,6 @@ import com.example.data.UserSettings
 import com.example.ui.components.CardHubQuickActionsRow
 import com.example.ui.components.CardHubSurfacePalette
 import com.example.ui.components.EmptyHubTransactionsCard
-import com.example.ui.components.HomeOfflineSyncBanner
 import com.example.ui.components.HomeQuickActionsSkeletonRow
 import com.example.ui.components.HomeRecentTransactionRowSkeleton
 import com.example.ui.components.HomeRecentTransactionsHeaderSkeleton
@@ -313,25 +312,12 @@ internal fun LazyListScope.cardsHubSheetItems(
     onSwitchCardsClick: () -> Unit,
     onQuickWithdraw: () -> Unit,
     onOpenDashboard: () -> Unit,
+    onViewTransaction: (TransactionEntity) -> Unit,
     onEditTransaction: (TransactionEntity) -> Unit,
     onDeleteTransaction: (TransactionEntity) -> Unit,
     entranceProgress: () -> Float = { 1f },
     entranceSlidePx: Float = 0f
 ) {
-    if (!isOnline || syncState == SyncState.NO_SYNC_OFFLINE) {
-        item(key = "hub_offline_sync_banner") {
-            HomeOfflineSyncBanner(
-                isArabic = isArabic,
-                isOnline = isOnline,
-                syncState = syncState,
-                isSyncing = isSyncing,
-                palette = palette,
-                onRetrySync = onRetrySync
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-    }
-
     if (showSyncLoadingSkeleton) {
         item(key = "hub_quick_actions_skeleton") {
             HomeQuickActionsSkeletonRow(palette = palette)
@@ -444,6 +430,13 @@ internal fun LazyListScope.cardsHubSheetItems(
                             onOpenedSwipeTxIdChange(
                                 if (open) tx.id else if (openedSwipeTxId == tx.id) null else openedSwipeTxId
                             )
+                        },
+                        onClick = {
+                            if (openedSwipeTxId != null) {
+                                onOpenedSwipeTxIdChange(null)
+                            } else {
+                                onViewTransaction(tx)
+                            }
                         },
                         onEdit = { onEditTransaction(tx) },
                         onDelete = {

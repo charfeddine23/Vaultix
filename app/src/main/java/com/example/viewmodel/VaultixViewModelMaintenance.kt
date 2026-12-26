@@ -108,6 +108,7 @@ internal suspend fun VaultixViewModel.syncDebtRemindersForActiveRealm(debtsOverr
 
 internal suspend fun VaultixViewModel.drainQueuedCloudSms(uid: String) {
     if (uid.isBlank() || _storageRealm.value != StorageRealm.CLOUD_MEMORY) return
+    if (!_hasCloudSessionSnapshotSynced.value || needsInitialCloudPullBeforePushForUid != null) return
     val appCtx = getApplication<Application>()
     val queued = withContext(Dispatchers.IO) {
         CloudPendingSyncCache.drainCloudQueuedSms(appCtx, uid)
@@ -239,6 +240,9 @@ internal suspend fun VaultixViewModel.runActiveRealmMaintenanceAndSmsScan() {
         throw e
     } catch (_: Exception) {
     }
+    val isCloudSyncedReady = _storageRealm.value != StorageRealm.CLOUD_MEMORY ||
+        (_hasCloudSessionSnapshotSynced.value && needsInitialCloudPullBeforePushForUid == null)
+    if (!isCloudSyncedReady) return
     if (_storageRealm.value == StorageRealm.CLOUD_MEMORY) {
         val uid = _activeCloudUid.value.ifBlank {
             runCatching { firebaseAuth?.currentUser?.uid }.getOrNull().orEmpty()

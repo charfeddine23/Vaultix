@@ -210,6 +210,7 @@ fun CcpsScreen(
     ) -> Unit,
     onTogglePinCcpAccount: (String) -> Unit,
     onDeleteCcpAccount: (String) -> Unit,
+    onRequestDeleteCcp: (CcpAccountEntry) -> Unit = { onDeleteCcpAccount(it.id) },
     userAvatarUrl: String? = null,
     userDisplayName: String = userSettings.localUsername.ifBlank {
         listOf(userSettings.firstName, userSettings.lastName).filter { it.isNotBlank() }.joinToString(" ")
@@ -274,6 +275,7 @@ fun CcpsScreen(
 
     var showAddOrEditDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<CcpAccountEntry?>(null) }
+    var openedSwipeCcpId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(editRequestedCcpId, accounts) {
         val requestedId = editRequestedCcpId
@@ -328,8 +330,12 @@ fun CcpsScreen(
     val hubPalette = rememberCardHubPalette(colors.isDark)
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = selectedCcpId != null) {
-        onSelectCcpForActions(null)
+    BackHandler(enabled = selectedCcpId != null || openedSwipeCcpId != null) {
+        if (openedSwipeCcpId != null) {
+            openedSwipeCcpId = null
+        } else {
+            onSelectCcpForActions(null)
+        }
     }
 
     val featuredAccounts = remember(accounts) {
@@ -789,12 +795,19 @@ fun CcpsScreen(
                             expandedCcpIds = expandedCcpIds,
                             hiddenCcpIds = hiddenCcpIds,
                             selectedCcpId = selectedCcpId,
+                            openedSwipeCcpId = openedSwipeCcpId,
+                            onOpenedSwipeCcpChange = { openedSwipeCcpId = it },
                             isStealth = isStealth,
                             isArabic = isArabic,
                             onSelectCcpForActions = onSelectCcpForActions,
                             onToggleExpandCcp = onToggleExpandCcp,
                             onToggleHideCcp = onToggleHideCcp,
                             onTogglePinCcpAccount = onTogglePinCcpAccount,
+                            onEditCcpAccount = { acc ->
+                                editingAccount = acc
+                                showAddOrEditDialog = true
+                            },
+                            onDeleteCcpAccountRequest = onRequestDeleteCcp,
                             copyText = ::copyText
                         )
                     }
@@ -824,12 +837,19 @@ fun CcpsScreen(
                     expandedCcpIds = expandedCcpIds,
                     hiddenCcpIds = hiddenCcpIds,
                     selectedCcpId = selectedCcpId,
+                    openedSwipeCcpId = openedSwipeCcpId,
+                    onOpenedSwipeCcpChange = { openedSwipeCcpId = it },
                     isStealth = isStealth,
                     isArabic = isArabic,
                     onSelectCcpForActions = onSelectCcpForActions,
                     onToggleExpandCcp = onToggleExpandCcp,
                     onToggleHideCcp = onToggleHideCcp,
                     onTogglePinCcpAccount = onTogglePinCcpAccount,
+                    onEditCcpAccount = { acc ->
+                        editingAccount = acc
+                        showAddOrEditDialog = true
+                    },
+                    onDeleteCcpAccountRequest = onRequestDeleteCcp,
                     copyText = ::copyText
                 )
             }

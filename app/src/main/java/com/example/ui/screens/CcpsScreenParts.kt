@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.CcpAccountEntry
 import com.example.data.HubVaultCodec
 import com.example.ui.components.AuraPillTextField
+import com.example.ui.components.AuraSwipeableActionContainer
 import com.example.ui.components.CardHubSurfacePalette
 import com.example.ui.components.GlassPill
 import com.example.ui.components.LiquidEmptyStateCard
@@ -229,12 +230,16 @@ internal fun LazyListScope.ccpAccountListItems(
     expandedCcpIds: Set<String>,
     hiddenCcpIds: Set<String>,
     selectedCcpId: String?,
+    openedSwipeCcpId: String?,
+    onOpenedSwipeCcpChange: (String?) -> Unit,
     isStealth: Boolean,
     isArabic: Boolean,
     onSelectCcpForActions: (String?) -> Unit,
     onToggleExpandCcp: (String) -> Unit,
     onToggleHideCcp: (String) -> Unit,
     onTogglePinCcpAccount: (String) -> Unit,
+    onEditCcpAccount: (CcpAccountEntry) -> Unit,
+    onDeleteCcpAccountRequest: (CcpAccountEntry) -> Unit,
     copyText: (label: String, text: String, toastMessage: String) -> Unit
 ) {
     if (filteredAccounts.isEmpty()) {
@@ -262,6 +267,7 @@ internal fun LazyListScope.ccpAccountListItems(
             val isExpanded = acc.id in expandedCcpIds
             val isDigitsVisible = !isStealth && (acc.id !in hiddenCcpIds)
             val isSelected = selectedCcpId == acc.id
+            val isSwipeOpen = openedSwipeCcpId == acc.id
             Box(
                 modifier = Modifier.animateItem(
                     placementSpec = spring(
@@ -270,74 +276,98 @@ internal fun LazyListScope.ccpAccountListItems(
                     )
                 )
             ) {
-                CcpAccountCard(
-                    account = acc,
-                    isExpanded = isExpanded,
-                    isSelected = isSelected,
-                    isDigitsVisible = isDigitsVisible,
-                    isStealth = isStealth,
-                    isArabic = isArabic,
-                    onToggleExpand = {
-                        if (selectedCcpId != null) {
-                            onSelectCcpForActions(if (isSelected) null else acc.id)
-                        } else {
-                            onToggleExpandCcp(acc.id)
+                AuraSwipeableActionContainer(
+                    itemKey = acc.id,
+                    isOpened = isSwipeOpen,
+                    onRevealChange = { open ->
+                        if (open) {
+                            onOpenedSwipeCcpChange(acc.id)
+                        } else if (openedSwipeCcpId == acc.id) {
+                            onOpenedSwipeCcpChange(null)
                         }
                     },
-                    onToggleDigitsVisibility = { onToggleHideCcp(acc.id) },
-                    onTogglePin = { onTogglePinCcpAccount(acc.id) },
-                    onHoldActions = {
-                        onSelectCcpForActions(if (isSelected) null else acc.id)
+                    onEdit = {
+                        onOpenedSwipeCcpChange(null)
+                        onEditCcpAccount(acc)
                     },
-                    onCopyName = {
-                        copyText(
-                            "Name",
-                            acc.displayFullName,
-                            if (isArabic) "تم نسخ الاسم: ${acc.displayFullName}" else "Name copied ✓"
-                        )
+                    onDelete = {
+                        onOpenedSwipeCcpChange(null)
+                        onDeleteCcpAccountRequest(acc)
                     },
-                    onCopyCcp = {
-                        val value = if (acc.ccpKey.isNotBlank()) "${acc.ccpNumber} ${acc.ccpKey}" else acc.ccpNumber
-                        copyText(
-                            "CCP",
-                            value,
-                            if (isArabic) "تم نسخ رقم الحساب والمفتاح ✓" else "CCP & Clé copied ✓"
-                        )
-                    },
-                    onCopyRip = {
-                        copyText(
-                            "RIP",
-                            acc.ripFull,
-                            if (isArabic) "تم نسخ الهوية البريدية ✓" else "RIP copied ✓"
-                        )
-                    },
-                    onCopyPhone = {
-                        if (acc.contactPhone.isNotBlank()) {
+                    editTag = "ccp_edit_${acc.id}",
+                    deleteTag = "ccp_delete_${acc.id}"
+                ) {
+                    CcpAccountCard(
+                        account = acc,
+                        isExpanded = isExpanded,
+                        isSelected = isSelected,
+                        isDigitsVisible = isDigitsVisible,
+                        isStealth = isStealth,
+                        isArabic = isArabic,
+                        onToggleExpand = {
+                            if (openedSwipeCcpId != null) {
+                                onOpenedSwipeCcpChange(null)
+                            } else if (selectedCcpId != null) {
+                                onSelectCcpForActions(if (isSelected) null else acc.id)
+                            } else {
+                                onToggleExpandCcp(acc.id)
+                            }
+                        },
+                        onToggleDigitsVisibility = { onToggleHideCcp(acc.id) },
+                        onTogglePin = {
+                            onOpenedSwipeCcpChange(null)
+                            onTogglePinCcpAccount(acc.id)
+                        },
+                        onCopyName = {
                             copyText(
-                                "Phone",
-                                acc.contactPhone,
-                                if (isArabic) "تم نسخ رقم الهاتف ✓" else "Phone copied ✓"
+                                "Name",
+                                acc.displayFullName,
+                                if (isArabic) "تم نسخ الاسم: ${acc.displayFullName}" else "Name copied ✓"
+                            )
+                        },
+                        onCopyCcp = {
+                            val value = if (acc.ccpKey.isNotBlank()) "${acc.ccpNumber} ${acc.ccpKey}" else acc.ccpNumber
+                            copyText(
+                                "CCP",
+                                value,
+                                if (isArabic) "تم نسخ رقم الحساب والمفتاح ✓" else "CCP & Clé copied ✓"
+                            )
+                        },
+                        onCopyRip = {
+                            copyText(
+                                "RIP",
+                                acc.ripFull,
+                                if (isArabic) "تم نسخ الهوية البريدية ✓" else "RIP copied ✓"
+                            )
+                        },
+                        onCopyPhone = {
+                            if (acc.contactPhone.isNotBlank()) {
+                                copyText(
+                                    "Phone",
+                                    acc.contactPhone,
+                                    if (isArabic) "تم نسخ رقم الهاتف ✓" else "Phone copied ✓"
+                                )
+                            }
+                        },
+                        onCopyAll = {
+                            val fullBlock = buildString {
+                                append(acc.displayFullName)
+                                if (acc.ccpNumber.isNotBlank()) {
+                                    append("\nCCP: ${acc.ccpNumber}")
+                                    if (acc.ccpKey.isNotBlank()) append(" | Clé: ${acc.ccpKey}")
+                                }
+                                if (acc.ripFull.isNotBlank()) append("\nRIP: ${acc.ripFull}")
+                                if (acc.contactPhone.isNotBlank()) append("\nTel: ${acc.contactPhone}")
+                                if (acc.agencyNote.isNotBlank()) append("\nNote: ${acc.agencyNote}")
+                            }
+                            copyText(
+                                "CCP Profile",
+                                fullBlock,
+                                if (isArabic) "تم نسخ جميع معطيات الملف ✓" else "All profile data copied ✓"
                             )
                         }
-                    },
-                    onCopyAll = {
-                        val fullBlock = buildString {
-                            append(acc.displayFullName)
-                            if (acc.ccpNumber.isNotBlank()) {
-                                append("\nCCP: ${acc.ccpNumber}")
-                                if (acc.ccpKey.isNotBlank()) append(" | Clé: ${acc.ccpKey}")
-                            }
-                            if (acc.ripFull.isNotBlank()) append("\nRIP: ${acc.ripFull}")
-                            if (acc.contactPhone.isNotBlank()) append("\nTel: ${acc.contactPhone}")
-                            if (acc.agencyNote.isNotBlank()) append("\nNote: ${acc.agencyNote}")
-                        }
-                        copyText(
-                            "CCP Profile",
-                            fullBlock,
-                            if (isArabic) "تم نسخ جميع معطيات الملف ✓" else "All profile data copied ✓"
-                        )
-                    }
-                )
+                    )
+                }
             }
         }
     }

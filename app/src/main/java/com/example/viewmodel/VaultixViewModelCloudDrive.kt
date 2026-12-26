@@ -517,7 +517,8 @@ internal suspend fun VaultixViewModel.replaceActiveRealmWithCloudPull(
             uid = uid,
             baridiMobSmsSyncEnabled = settings.value.baridiMobSmsSyncEnabled,
             smsSyncBaselineTimestampMillis = settings.value.smsSyncBaselineTimestampMillis,
-            language = settings.value.language
+            language = settings.value.language,
+            processedSmsKeysJson = settings.value.processedSmsKeysJson
         )
         DebtReminderScheduler.saveCloudReminderSnapshot(appCtx, uid, latestDebts)
         DebtReminderScheduler.rescheduleAllReminders(appCtx, latestDebts)

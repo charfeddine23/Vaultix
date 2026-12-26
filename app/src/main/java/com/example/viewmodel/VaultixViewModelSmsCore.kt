@@ -142,7 +142,9 @@ fun VaultixViewModel.refreshCurrentBalanceOnlyFromInbox(
                 val cleanedExistingPending = existingPending.filterNot {
                     it.id.removePrefix("bal_op_") in excludedIds
                 }
-                val updatedPendingJson = if (current.baridiMobSmsSyncEnabled) {
+                val canGenerateSuggestions = _storageRealm.value != StorageRealm.CLOUD_MEMORY ||
+                    (_hasCloudSessionSnapshotSynced.value && needsInitialCloudPullBeforePushForUid == null)
+                val updatedPendingJson = if (canGenerateSuggestions && current.baridiMobSmsSyncEnabled) {
                     val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson)
                     val existingBaseIds = cleanedExistingPending.map { it.id.removePrefix("bal_op_") }.toSet()
                     val existingHistoryBaseIds = existingHistory.map { it.id.removePrefix("bal_op_") }.toSet()
@@ -159,8 +161,10 @@ fun VaultixViewModel.refreshCurrentBalanceOnlyFromInbox(
                     AlgPosteSmsCodec.encodeSuggestions(
                         (deltaOps + cleanedExistingPending).distinctBy { it.id.removePrefix("bal_op_") }
                     )
-                } else {
+                } else if (canGenerateSuggestions) {
                     AlgPosteSmsCodec.encodeSuggestions(cleanedExistingPending)
+                } else {
+                    current.pendingSmsSuggestionsJson
                 }
 
                 current.copy(
@@ -372,7 +376,9 @@ fun VaultixViewModel.scanAlgPosteSmsInbox(context: Context = getApplication<Appl
                 val existingBaseIds = cleanedExisting.map { it.id.removePrefix("bal_op_") }.toSet()
 
                 val existingHistoryBaseIds = existingHistory.map { it.id.removePrefix("bal_op_") }.toSet()
-                val newPending = if (current.baridiMobSmsSyncEnabled) {
+                val canGenerateSuggestions = realmAtStart != StorageRealm.CLOUD_MEMORY ||
+                    (_hasCloudSessionSnapshotSynced.value && needsInitialCloudPullBeforePushForUid == null)
+                val newPending = if (canGenerateSuggestions && current.baridiMobSmsSyncEnabled) {
                     val deltaOperations = AlgPosteSmsAnalyzer.detectBalanceOperationSuggestions(
                         snapshots = mergedHistory,
                         minTimestampMillis = current.smsSyncBaselineTimestampMillis,
@@ -399,10 +405,16 @@ fun VaultixViewModel.scanAlgPosteSmsInbox(context: Context = getApplication<Appl
                 )
                 newTaxCount = (updatedTaxes.size - existingTaxes.size).coerceAtLeast(0)
 
-                current.copy(
-                    pendingSmsSuggestionsJson = AlgPosteSmsCodec.encodeSuggestions(
+                val nextPendingJson = if (canGenerateSuggestions) {
+                    AlgPosteSmsCodec.encodeSuggestions(
                         (newPending + cleanedExisting).distinctBy { it.id.removePrefix("bal_op_") }
-                    ),
+                    )
+                } else {
+                    current.pendingSmsSuggestionsJson
+                }
+
+                current.copy(
+                    pendingSmsSuggestionsJson = nextPendingJson,
                     smsBalanceHistoryJson = AlgPosteSmsCodec.encodeBalanceHistory(mergedHistory),
                     detectedSmsTaxesJson = AlgPosteSmsCodec.encodeTaxAnomalies(updatedTaxes),
                     detectedFailedSmsTransactionsJson = AlgPosteSmsCodec.encodeFailedTransactions(failedAnalysis.failedTransactions),

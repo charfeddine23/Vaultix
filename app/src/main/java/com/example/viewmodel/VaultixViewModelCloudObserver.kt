@@ -235,9 +235,15 @@ internal suspend fun VaultixViewModel.performImmediateCloudSyncStep(
                 }
                 forceOnce = true
             }
+            val wasAwaitingInitialSync = !_hasCloudSessionSnapshotSynced.value
             initialCloudHandshakeDoneForUid = uid
             needsInitialCloudPullBeforePushForUid = null
             _hasCloudSessionSnapshotSynced.value = true
+            if (wasAwaitingInitialSync) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    runActiveRealmMaintenanceAndSmsScan()
+                }
+            }
         }
 
         var pass = 0
