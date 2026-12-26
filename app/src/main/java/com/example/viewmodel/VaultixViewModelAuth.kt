@@ -633,13 +633,14 @@ fun VaultixViewModel.signOutGoogleAccount(
                                         note = ctx.note,
                                         dateMillis = ctx.dateMillis.coerceAtLeast(0L),
                                         isSalaryCredit = ctx.salaryCredit,
-                                        isPaidFromSavings = ctx.paidFromSavings
+                                        isPaidFromSavings = ctx.paidFromSavings,
+                                        sourceSmsId = ctx.sourceSmsId.trim().take(128)
                                     )
-                                    mergedTxKeys.add(buildTransactionDedupeKey(entity.type.name, entity.amount, entity.category, entity.title, entity.dateMillis))
+                                    mergedTxKeys.add(buildTransactionDedupeKey(entity.type.name, entity.amount, entity.category, entity.title, entity.dateMillis, entity.sourceSmsId))
                                     combinedTx.add(entity)
                                 }
                                 for (ltx in txList) {
-                                    val key = buildTransactionDedupeKey(ltx.type.name, ltx.amount, ltx.category, ltx.title, ltx.dateMillis)
+                                    val key = buildTransactionDedupeKey(ltx.type.name, ltx.amount, ltx.category, ltx.title, ltx.dateMillis, ltx.sourceSmsId)
                                     if (mergedTxKeys.add(key)) {
                                         combinedTx.add(ltx.copy(id = 0L))
                                     }

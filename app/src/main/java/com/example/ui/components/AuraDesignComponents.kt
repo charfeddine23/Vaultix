@@ -56,7 +56,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -663,8 +665,11 @@ fun AuraSwipeableActionContainer(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
-    val revealWidthDp = 148.dp
+    val revealWidthDp = 152.dp
     val revealWidthPx = with(density) { revealWidthDp.toPx() }
+    val gapBufferPx = with(density) { 6.dp.toPx() }
+    val maxOverscrollPx = with(density) { 18.dp.toPx() }
+    val slideOffsetPx = with(density) { 14.dp.toPx() }
     val swipeSign = if (isRtl) 1f else -1f
     val maxOffsetPx = swipeSign * revealWidthPx
 
@@ -675,12 +680,19 @@ fun AuraSwipeableActionContainer(
         if (abs(offsetX.value - target) > 1f) {
             offsetX.animateTo(
                 targetValue = target,
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f)
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
             )
         }
     }
 
-    val openProgress = (abs(offsetX.value) / revealWidthPx).coerceIn(0f, 1f)
+    val revealedPx = abs(offsetX.value)
+    val openProgress = (revealedPx / revealWidthPx).coerceIn(0f, 1f)
+    val deleteRaw = ((openProgress - 0.14f) / 0.48f).coerceIn(0f, 1f)
+    val deleteEase = 1f - (1f - deleteRaw) * (1f - deleteRaw)
+    val editRaw = ((openProgress - 0.30f) / 0.50f).coerceIn(0f, 1f)
+    val editEase = 1f - (1f - editRaw) * (1f - editRaw)
+    val clipWidthDp = with(density) { (revealedPx - gapBufferPx).coerceAtLeast(0f).toDp() }
+    val actionsInteractive = openProgress >= 0.6f
 
     Box(
         modifier = modifier
@@ -688,80 +700,100 @@ fun AuraSwipeableActionContainer(
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(18.dp))
     ) {
-        if (openProgress > 0.02f) {
-            Row(
+        if (revealedPx > gapBufferPx + 1f) {
+            Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
+                    .width(clipWidthDp)
                     .fillMaxHeight()
                     .padding(vertical = 3.dp)
-                    .graphicsLayer { alpha = (openProgress * 1.4f).coerceIn(0f, 1f) },
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .clipToBounds(),
+                contentAlignment = Alignment.CenterEnd
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .width(68.dp)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(Color(0xFF5628FA))
-                        .clickable {
-                            onRevealChange(false)
-                            onEdit()
-                        }
-                        .then(if (editTag != null) Modifier.testTag(editTag) else Modifier),
-                    contentAlignment = Alignment.Center
+                        .width(142.dp)
+                        .fillMaxHeight(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Box(
+                        modifier = Modifier
+                            .width(68.dp)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                alpha = editEase
+                                scaleX = 0.84f + 0.16f * editEase
+                                scaleY = 0.84f + 0.16f * editEase
+                                translationX = -swipeSign * (1f - editEase) * slideOffsetPx
+                            }
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Color(0xFF5628FA))
+                            .clickable(enabled = actionsInteractive) {
+                                onRevealChange(false)
+                                onEdit()
+                            }
+                            .then(if (editTag != null) Modifier.testTag(editTag) else Modifier),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = if (isArabic) "تعديل" else "Edit",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = if (isArabic) "تعديل" else "Edit",
-                            color = Color.White,
-                            fontFamily = font,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = if (isArabic) "تعديل" else "Edit",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (isArabic) "تعديل" else "Edit",
+                                color = Color.White,
+                                fontFamily = font,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
-                }
 
-                Box(
-                    modifier = Modifier
-                        .width(68.dp)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(Color(0xFFEF4444))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onRevealChange(false)
-                            onDelete()
-                        }
-                        .then(if (deleteTag != null) Modifier.testTag(deleteTag) else Modifier),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Box(
+                        modifier = Modifier
+                            .width(68.dp)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                alpha = deleteEase
+                                scaleX = 0.84f + 0.16f * deleteEase
+                                scaleY = 0.84f + 0.16f * deleteEase
+                                translationX = -swipeSign * (1f - deleteEase) * slideOffsetPx
+                            }
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Color(0xFFEF4444))
+                            .clickable(enabled = actionsInteractive) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onRevealChange(false)
+                                onDelete()
+                            }
+                            .then(if (deleteTag != null) Modifier.testTag(deleteTag) else Modifier),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = if (isArabic) "حذف" else "Delete",
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Text(
-                            text = if (isArabic) "حذف" else "Delete",
-                            color = Color.White,
-                            fontFamily = font,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = if (isArabic) "حذف" else "Delete",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Text(
+                                text = if (isArabic) "حذف" else "Delete",
+                                color = Color.White,
+                                fontFamily = font,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
@@ -769,6 +801,7 @@ fun AuraSwipeableActionContainer(
 
         Box(
             modifier = Modifier
+                .zIndex(1f)
                 .fillMaxWidth()
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .clip(RoundedCornerShape(18.dp))
@@ -785,14 +818,14 @@ fun AuraSwipeableActionContainer(
                                 onRevealChange(shouldOpen)
                                 offsetX.animateTo(
                                     targetValue = if (shouldOpen) maxOffsetPx else 0f,
-                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f)
+                                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f)
                                 )
                             }
                         },
                         onDragCancel = {
                             scope.launch {
                                 val target = if (isOpened) maxOffsetPx else 0f
-                                offsetX.animateTo(target, spring(dampingRatio = 0.85f, stiffness = 420f))
+                                offsetX.animateTo(target, spring(dampingRatio = 0.88f, stiffness = 460f))
                             }
                         },
                         onHorizontalDrag = { change, dragAmount ->
@@ -800,9 +833,17 @@ fun AuraSwipeableActionContainer(
                             scope.launch {
                                 val next = offsetX.value + dragAmount
                                 val clamped = if (isRtl) {
-                                    next.coerceIn(0f, revealWidthPx)
+                                    when {
+                                        next < 0f -> 0f
+                                        next <= revealWidthPx -> next
+                                        else -> revealWidthPx + ((next - revealWidthPx) * 0.25f).coerceAtMost(maxOverscrollPx)
+                                    }
                                 } else {
-                                    next.coerceIn(-revealWidthPx, 0f)
+                                    when {
+                                        next > 0f -> 0f
+                                        next >= -revealWidthPx -> next
+                                        else -> -revealWidthPx + ((next + revealWidthPx) * 0.25f).coerceAtLeast(-maxOverscrollPx)
+                                    }
                                 }
                                 offsetX.snapTo(clamped)
                             }

@@ -64,6 +64,9 @@ interface AppDao {
     @Query("SELECT * FROM transactions ORDER BY id ASC")
     suspend fun getAllTransactionsList(): List<TransactionEntity>
 
+    @Query("SELECT sourceSmsId FROM transactions WHERE sourceSmsId != ''")
+    suspend fun getAllSourceSmsIds(): List<String>
+
     @Query("SELECT * FROM debts ORDER BY id ASC")
     suspend fun getAllDebtsList(): List<DebtEntity>
 

@@ -223,6 +223,9 @@ data class BackupPayload(
             obj.put("dateMillis", t.dateMillis)
             obj.put("isSalaryCredit", t.isSalaryCredit)
             obj.put("isPaidFromSavings", t.isPaidFromSavings)
+            if (t.sourceSmsId.isNotBlank()) {
+                obj.put("sourceSmsId", t.sourceSmsId.trim().take(128))
+            }
             transArray.put(obj)
         }
         root.put("transactions", transArray)
@@ -440,7 +443,8 @@ data class BackupPayload(
                                 note = obj.optString("note", ""),
                                 dateMillis = obj.optLong("dateMillis", System.currentTimeMillis()),
                                 isSalaryCredit = obj.optBoolean("isSalaryCredit", false),
-                                isPaidFromSavings = obj.optBoolean("isPaidFromSavings", false)
+                                isPaidFromSavings = obj.optBoolean("isPaidFromSavings", false),
+                                sourceSmsId = obj.optString("sourceSmsId", "").trim().take(128)
                             )
                         )
                     }

@@ -5,7 +5,7 @@ import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 
 object AlgPosteSmsCodec {
-    private const val MAX_PROCESSED_KEYS = 500
+    private const val MAX_PROCESSED_KEYS = 2000
     private const val MAX_PENDING_ITEMS = 120
     private const val MAX_SNAPSHOT_ITEMS = 200
     private const val MAX_TAX_ITEMS = 120
@@ -146,18 +146,74 @@ object AlgPosteSmsCodec {
         }
     }
 
+    private const val MAX_PROCESSED_JSON_CHARS = 95_000
+
+    /** Normalizes any suggestion/log key variant down to its single canonical base ID. */
+    fun canonicalSmsKey(rawId: String): String =
+        rawId.trim()
+            .removePrefix("added_log_")
+            .removePrefix("bal_op_")
+            .trim()
+
+    /** Checks whether a suggestion/message ID is already handled via processed keys or saved transaction sourceSmsId. */
+    fun isProcessedKey(
+        rawId: String,
+        processedKeys: Set<String>,
+        addedSourceSmsIds: Set<String> = emptySet()
+    ): Boolean {
+        val base = canonicalSmsKey(rawId)
+        if (base.isEmpty()) return false
+        if (base in addedSourceSmsIds) return true
+        return rawId in processedKeys ||
+            base in processedKeys ||
+            "bal_op_$base" in processedKeys ||
+            "added_log_$base" in processedKeys
+    }
+
+    /** Preserves unique keys as a union, collapsing redundant bal_op_ duplicates while keeping legacy added_log_ badges. */
     fun parseProcessedKeys(json: String): Set<String> {
         if (json.isBlank()) return emptySet()
         return try {
-            stringListAdapter.fromJson(json)?.toSet() ?: emptySet()
+            stringListAdapter.fromJson(json)
+                ?.mapNotNull { it.trim().takeIf { k -> k.isNotEmpty() } }
+                ?.toSet()
+                ?: emptySet()
         } catch (_: Exception) {
             emptySet()
         }
     }
 
+    fun mergeProcessedKeysJson(firstJson: String, secondJson: String): String {
+        val merged = LinkedHashSet<String>()
+        parseProcessedKeys(firstJson).forEach { merged.add(it) }
+        parseProcessedKeys(secondJson).forEach { merged.add(it) }
+        return encodeProcessedKeys(merged)
+    }
+
     fun encodeProcessedKeys(keys: Collection<String>): String {
         return try {
-            stringListAdapter.toJson(keys.distinct().takeLast(MAX_PROCESSED_KEYS))
+            val normalized = LinkedHashSet<String>()
+            for (raw in keys) {
+                val trimmed = raw.trim()
+                if (trimmed.isEmpty()) continue
+                // Keep legacy added_log_ prefix so Balance Log "Added" badges keep working for older records.
+                if (trimmed.startsWith("added_log_")) {
+                    normalized.add(trimmed)
+                } else {
+                    val base = canonicalSmsKey(trimmed)
+                    if (base.isNotEmpty()) normalized.add(base)
+                }
+            }
+            val capped = normalized.toList().takeLast(MAX_PROCESSED_KEYS)
+            var result = stringListAdapter.toJson(capped)
+            if (result.length > MAX_PROCESSED_JSON_CHARS) {
+                val trimmedList = capped.toMutableList()
+                while (trimmedList.isNotEmpty() && result.length > MAX_PROCESSED_JSON_CHARS) {
+                    trimmedList.removeAt(0)
+                    result = stringListAdapter.toJson(trimmedList)
+                }
+            }
+            result
         } catch (_: Exception) {
             "[]"
         }

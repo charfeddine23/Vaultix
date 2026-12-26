@@ -107,6 +107,10 @@ fun VaultixViewModel.refreshCurrentBalanceOnlyFromInbox(
         var totalHistoryCount = 0
         var latestBalance: Double? = null
         withContext(Dispatchers.IO) {
+            val addedSourceSmsIds = activeDao().getAllSourceSmsIds()
+                .map { AlgPosteSmsCodec.canonicalSmsKey(it) }
+                .filter { it.isNotEmpty() }
+                .toSet()
             prefsManager.updateSettings { current ->
                 val existingHistory = AlgPosteSmsCodec.parseBalanceHistory(current.smsBalanceHistoryJson)
                 val mergedHistory = (existingHistory + archivedSnapshots + snapshots)
@@ -148,9 +152,7 @@ fun VaultixViewModel.refreshCurrentBalanceOnlyFromInbox(
                         excludedSmsIds = excludedIds
                     ).filter { op ->
                         val baseKey = op.id.removePrefix("bal_op_")
-                        op.id !in processed &&
-                            baseKey !in processed &&
-                            "bal_op_$baseKey" !in processed &&
+                        !AlgPosteSmsCodec.isProcessedKey(op.id, processed, addedSourceSmsIds) &&
                             baseKey !in existingBaseIds &&
                             baseKey !in existingHistoryBaseIds
                     }
@@ -339,6 +341,10 @@ fun VaultixViewModel.scanAlgPosteSmsInbox(context: Context = getApplication<Appl
         var newSnapshotCount = 0
         var autoLoggedTaxCount = 0
         withContext(Dispatchers.IO) {
+            val addedSourceSmsIds = activeDao().getAllSourceSmsIds()
+                .map { AlgPosteSmsCodec.canonicalSmsKey(it) }
+                .filter { it.isNotEmpty() }
+                .toSet()
             prefsManager.updateSettings { current ->
                 if (_storageRealm.value != realmAtStart) return@updateSettings current
                 val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson)
@@ -376,9 +382,7 @@ fun VaultixViewModel.scanAlgPosteSmsInbox(context: Context = getApplication<Appl
                         .distinctBy { it.id.removePrefix("bal_op_") }
                         .filter { candidate ->
                             val baseKey = candidate.id.removePrefix("bal_op_")
-                            candidate.id !in processed &&
-                                baseKey !in processed &&
-                                "bal_op_$baseKey" !in processed &&
+                            !AlgPosteSmsCodec.isProcessedKey(candidate.id, processed, addedSourceSmsIds) &&
                                 baseKey !in existingBaseIds &&
                                 baseKey !in existingHistoryBaseIds
                         }

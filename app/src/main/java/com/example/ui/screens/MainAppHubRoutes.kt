@@ -274,6 +274,12 @@ internal fun MainAppHubAndInnerRouteContent(
             failedTransactions = detectedFailedSmsTransactions,
             conflictingLedgerIdsByFailedId = conflictingFailedLedgerIds,
             balanceHistory = smsBalanceHistory,
+            addedSourceSmsIds = androidx.compose.runtime.remember(transactions) {
+                transactions
+                    .mapNotNull { it.sourceSmsId.trim().takeIf { id -> id.isNotEmpty() } }
+                    .map { com.example.sms.AlgPosteSmsCodec.canonicalSmsKey(it) }
+                    .toSet()
+            },
             archivedSmsList = archivedAlgPosteSms,
             archiveStudyReport = archiveStudyReport,
             onToggleSyncEnabled = { enabled -> viewModel.setBaridiMobSmsSyncEnabled(enabled) },

@@ -477,7 +477,8 @@ object GoogleDriveBackupManager {
                         note = ct.note,
                         dateMillis = ct.dateMillis,
                         isSalaryCredit = ct.salaryCredit,
-                        isPaidFromSavings = ct.paidFromSavings
+                        isPaidFromSavings = ct.paidFromSavings,
+                        sourceSmsId = ct.sourceSmsId.trim().take(128)
                     )
                 }
                 val seenDebtIds = HashSet<Long>(pulled.debts.size.coerceAtLeast(8))

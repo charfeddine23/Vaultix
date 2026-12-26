@@ -292,17 +292,21 @@ class VaultixCloudRepository(
                 val docId = "tx_${tx.id}"
                 currentTxDocIds.add(docId)
                 val txRef = userRef.collection("transactions").document(docId)
-                val mutableFields = mapOf<String, Any>(
-                    "type" to tx.type.name,
-                    "amount" to tx.amount.coerceAtLeast(0.0).let { if (it.isFinite()) it else 0.0 },
-                    "category" to tx.category.ifBlank { "other" }.take(64),
-                    "title" to tx.title.ifBlank { tx.category.ifBlank { "Transaction" } }.take(160),
-                    "note" to tx.note.take(500),
-                    "dateMillis" to tx.dateMillis.coerceAtLeast(0L),
-                    "salaryCredit" to tx.isSalaryCredit,
-                    "paidFromSavings" to tx.isPaidFromSavings,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
+                val mutableFields = buildMap<String, Any> {
+                    put("type", tx.type.name)
+                    put("amount", tx.amount.coerceAtLeast(0.0).let { if (it.isFinite()) it else 0.0 })
+                    put("category", tx.category.ifBlank { "other" }.take(64))
+                    put("title", tx.title.ifBlank { tx.category.ifBlank { "Transaction" } }.take(160))
+                    put("note", tx.note.take(500))
+                    put("dateMillis", tx.dateMillis.coerceAtLeast(0L))
+                    put("salaryCredit", tx.isSalaryCredit)
+                    put("paidFromSavings", tx.isPaidFromSavings)
+                    val cleanSmsId = tx.sourceSmsId.trim().take(128)
+                    if (cleanSmsId.isNotEmpty()) {
+                        put("sourceSmsId", cleanSmsId)
+                    }
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
                 val existingSnap = existingTxMap[docId]
                 if (existingSnap != null) {
                     val repairFields = buildMap<String, Any> {

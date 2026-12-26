@@ -352,13 +352,14 @@ internal suspend fun VaultixViewModel.replaceActiveRealmWithCloudPull(
                 note = cloudTx.note,
                 dateMillis = cloudTx.dateMillis.coerceAtLeast(0L),
                 isSalaryCredit = cloudTx.salaryCredit,
-                isPaidFromSavings = cloudTx.paidFromSavings
+                isPaidFromSavings = cloudTx.paidFromSavings,
+                sourceSmsId = cloudTx.sourceSmsId.trim().take(128)
             )
-            seenTxKeys.add(buildTransactionDedupeKey(entity.type.name, entity.amount, entity.category, entity.title, entity.dateMillis))
+            seenTxKeys.add(buildTransactionDedupeKey(entity.type.name, entity.amount, entity.category, entity.title, entity.dateMillis, entity.sourceSmsId))
             txEntities.add(entity)
         }
         for (localTx in existingLocalTx) {
-            val key = buildTransactionDedupeKey(localTx.type.name, localTx.amount, localTx.category, localTx.title, localTx.dateMillis)
+            val key = buildTransactionDedupeKey(localTx.type.name, localTx.amount, localTx.category, localTx.title, localTx.dateMillis, localTx.sourceSmsId)
             if (seenTxKeys.add(key)) {
                 txEntities.add(localTx.copy(id = 0L))
                 mergedExtraLocalTx = true

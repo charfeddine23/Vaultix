@@ -109,10 +109,11 @@ service cloud.firestore {
              data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
              data.note is string && data.note.size() <= 500 &&
              data.dateMillis is int && data.dateMillis >= 0 &&
-             data.salaryCredit is bool &&
-             data.paidFromSavings is bool &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+              data.salaryCredit is bool &&
+              data.paidFromSavings is bool &&
+              (!('sourceSmsId' in data) || (data.sourceSmsId is string && data.sourceSmsId.size() <= 128)) &&
+              isValidTimestamp(data.createdAt) &&
+              isValidTimestamp(data.updatedAt);
     }
 
     function isValidDebt(data, userId) {
@@ -420,7 +421,7 @@ service cloud.firestore {
                          ]) &&
                          request.resource.data.keys().hasOnly([
                            'userId', 'type', 'amount', 'category', 'title', 'note',
-                           'dateMillis', 'salaryCredit', 'paidFromSavings', 'createdAt', 'updatedAt'
+                           'dateMillis', 'salaryCredit', 'paidFromSavings', 'sourceSmsId', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidTransaction(request.resource.data, userId);
 
@@ -430,7 +431,7 @@ service cloud.firestore {
                          isValidTransaction(request.resource.data, userId) &&
                          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                            'userId', 'type', 'amount', 'category', 'title', 'note',
-                           'dateMillis', 'salaryCredit', 'paidFromSavings', 'createdAt', 'updatedAt'
+                           'dateMillis', 'salaryCredit', 'paidFromSavings', 'sourceSmsId', 'createdAt', 'updatedAt'
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(transactionId);
@@ -499,6 +500,17 @@ service cloud.firestore {
                            'liquidGlassRefractionCurve', 'liquidGlassChromaticDispersion', 'liquidGlassSpecularStrength',
                            'liquidGlassTintAlpha', 'liquidGlassAccentGlowAlpha',
                            'lastBackupTimestamp', 'createdAt', 'updatedAt'
+                         ]) &&
+                         request.resource.data.keys().hasAll([
+                           'userId', 'salaryAmount', 'salaryPayday', 'salaryEmployer', 'salaryAutoCredit',
+                           'savingsWalletBalance', 'savingsGoalAmount', 'savingsHistoryJson',
+                           'includeAssetsInSavingsTotal', 'goldAssetHoldingsJson', 'binanceHoldingsJson',
+                           'cardHubOrderJson', 'classicCardBankStyle', 'classicCardHolderName',
+                           'classicCardExpiry', 'visaCardProvider', 'visaCardHolderName', 'visaCardExpiry',
+                           'thirdCardEnabled', 'thirdCardProvider', 'thirdCardHolderName', 'thirdCardExpiry',
+                           'language', 'themeMode', 'designStyle', 'stealthMode',
+                           'breathingGlowEnabled', 'screenshotProtectionEnabled',
+                           'createdAt', 'updatedAt'
                          ]) &&
                          request.resource.data.keys().hasAll([
                            'userId', 'salaryAmount', 'salaryPayday', 'salaryEmployer', 'salaryAutoCredit',

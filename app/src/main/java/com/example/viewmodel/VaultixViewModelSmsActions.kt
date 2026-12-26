@@ -262,6 +262,7 @@ fun VaultixViewModel.acceptSmsSuggestion(
         } else {
             "${target.sender}: ${target.rawBody}".take(240)
         }
+        val baseKey = AlgPosteSmsCodec.canonicalSmsKey(suggestionId)
         withContext(Dispatchers.IO) {
             activeDao().insertTransaction(
                 TransactionEntity(
@@ -270,17 +271,16 @@ fun VaultixViewModel.acceptSmsSuggestion(
                     category = resolvedCategory,
                     title = title,
                     note = composedNote,
-                    dateMillis = target.receivedAtMillis
+                    dateMillis = target.receivedAtMillis,
+                    sourceSmsId = baseKey.take(128)
                 )
             )
         }
 
         prefsManager.updateSettings(commitSync = true) { current ->
-            val baseKey = suggestionId.removePrefix("bal_op_")
             val remaining = AlgPosteSmsCodec.parseSuggestions(current.pendingSmsSuggestionsJson)
-                .filterNot { it.id == suggestionId || it.id.removePrefix("bal_op_") == baseKey }
-            val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson) +
-                listOf(suggestionId, baseKey, "bal_op_$baseKey", "added_log_$baseKey")
+                .filterNot { AlgPosteSmsCodec.canonicalSmsKey(it.id) == baseKey }
+            val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson) + baseKey
             current.copy(
                 pendingSmsSuggestionsJson = AlgPosteSmsCodec.encodeSuggestions(remaining),
                 processedSmsKeysJson = AlgPosteSmsCodec.encodeProcessedKeys(processed)
@@ -340,7 +340,7 @@ fun VaultixViewModel.dismissSmsSuggestion(suggestionId: String) {
             existingHistory
         }
         val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson) +
-            listOf(suggestionId, baseKey, "bal_op_$baseKey")
+            AlgPosteSmsCodec.canonicalSmsKey(suggestionId)
         current.copy(
             pendingSmsSuggestionsJson = AlgPosteSmsCodec.encodeSuggestions(remaining),
             processedSmsKeysJson = AlgPosteSmsCodec.encodeProcessedKeys(processed),
@@ -353,10 +353,7 @@ fun VaultixViewModel.dismissSmsSuggestion(suggestionId: String) {
 fun VaultixViewModel.clearAllSmsSuggestions() {
     prefsManager.updateSettings(commitSync = true) { current ->
         val pending = AlgPosteSmsCodec.parseSuggestions(current.pendingSmsSuggestionsJson)
-        val pendingKeys = pending.flatMap { s ->
-            val base = s.id.removePrefix("bal_op_")
-            listOf(s.id, base, "bal_op_$base")
-        }
+        val pendingKeys = pending.map { s -> AlgPosteSmsCodec.canonicalSmsKey(s.id) }
         val existingHistory = AlgPosteSmsCodec.parseBalanceHistory(current.smsBalanceHistoryJson)
         val historyBaseIds = existingHistory.map { it.id.removePrefix("bal_op_") }.toSet()
         val additions = pending
@@ -425,6 +422,7 @@ fun VaultixViewModel.addTransactionFromBalanceLog(
         } else {
             "${snapshot.sender}: ${snapshot.rawBody}".take(240)
         }
+        val baseKey = AlgPosteSmsCodec.canonicalSmsKey(snapshot.id)
         withContext(Dispatchers.IO) {
             activeDao().insertTransaction(
                 TransactionEntity(
@@ -433,16 +431,15 @@ fun VaultixViewModel.addTransactionFromBalanceLog(
                     category = resolvedCategory,
                     title = title,
                     note = composedNote,
-                    dateMillis = snapshot.timestampMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+                    dateMillis = snapshot.timestampMillis.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                    sourceSmsId = baseKey.take(128)
                 )
             )
         }
         prefsManager.updateSettings(commitSync = true) { current ->
-            val baseKey = snapshot.id.removePrefix("bal_op_")
             val remaining = AlgPosteSmsCodec.parseSuggestions(current.pendingSmsSuggestionsJson)
-                .filterNot { it.id == snapshot.id || it.id.removePrefix("bal_op_") == baseKey }
-            val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson) +
-                listOf(snapshot.id, baseKey, "bal_op_$baseKey", "added_log_$baseKey")
+                .filterNot { AlgPosteSmsCodec.canonicalSmsKey(it.id) == baseKey }
+            val processed = AlgPosteSmsCodec.parseProcessedKeys(current.processedSmsKeysJson) + baseKey
             current.copy(
                 pendingSmsSuggestionsJson = AlgPosteSmsCodec.encodeSuggestions(remaining),
                 processedSmsKeysJson = AlgPosteSmsCodec.encodeProcessedKeys(processed)

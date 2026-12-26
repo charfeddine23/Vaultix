@@ -41,6 +41,7 @@ data class CloudTransaction(
     val dateMillis: Long = 0L,
     val salaryCredit: Boolean = false,
     val paidFromSavings: Boolean = false,
+    val sourceSmsId: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

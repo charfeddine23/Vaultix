@@ -120,6 +120,7 @@ fun BaridiMobSmsSyncScreen(
     failedTransactions: List<SmsFailedTransactionEntry> = emptyList(),
     conflictingLedgerIdsByFailedId: Map<String, List<Long>> = emptyMap(),
     balanceHistory: List<SmsBalanceSnapshot> = emptyList(),
+    addedSourceSmsIds: Set<String> = emptySet(),
     archivedSmsList: List<ArchivedAlgPosteSmsEntity> = emptyList(),
     archiveStudyReport: ArchivedSmsStudyReport = ArchivedSmsStudyReport(),
     onToggleSyncEnabled: (Boolean) -> Unit,
@@ -407,8 +408,9 @@ fun BaridiMobSmsSyncScreen(
                             }
                             else -> null to colors.adaptiveRose
                         }
-                        val snapBaseKey = snap.id.removePrefix("bal_op_")
-                        val isAlreadyAdded = "added_log_$snapBaseKey" in processedKeysSet
+                        val snapBaseKey = AlgPosteSmsCodec.canonicalSmsKey(snap.id)
+                        val isAlreadyAdded = snapBaseKey in addedSourceSmsIds ||
+                            "added_log_$snapBaseKey" in processedKeysSet
                         SmsCleanBalanceTimelineRow(
                             snapshot = snap,
                             delta = deltaBySnapshotId[snap.id],

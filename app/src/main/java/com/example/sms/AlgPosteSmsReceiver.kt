@@ -119,7 +119,7 @@ class AlgPosteSmsReceiver : BroadcastReceiver() {
                                     body = item.body,
                                     timestampMillis = item.timestampMillis,
                                     allowAnySenderForManualTest = false
-                                )?.takeIf { it.id !in processedKeys }
+                                )?.takeIf { !AlgPosteSmsCodec.isProcessedKey(it.id, processedKeys) }
                             }
                             if (firstSuggestion != null) {
                                 postSuggestionNotification(

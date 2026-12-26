@@ -213,8 +213,11 @@ internal fun buildTransactionDedupeKey(
     amount: Double,
     category: String,
     title: String,
-    dateMillis: Long
+    dateMillis: Long,
+    sourceSmsId: String = ""
 ): String {
+    val cleanSmsId = sourceSmsId.trim()
+    if (cleanSmsId.isNotEmpty()) return "sms:$cleanSmsId"
     val cents = (amount.coerceAtLeast(0.0) * 100.0).roundToLong()
     return "$typeName|$cents|${category.trim().lowercase(Locale.US)}|${title.trim().lowercase(Locale.US)}|$dateMillis"
 }

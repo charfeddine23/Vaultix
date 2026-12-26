@@ -1219,6 +1219,165 @@
       transform-box: fill-box;
       animation: barGrow 0.45s var(--ease-spring) both;
     }
+
+    /* Start-In Launch Overlay (mirrors Android VaultixStartInOverlay) */
+    #startInOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(180deg, var(--bg-start) 0%, var(--bg-center) 52%, var(--bg-end) 100%);
+      overflow: hidden;
+      will-change: opacity, transform;
+    }
+    #startInOverlay.is-exiting {
+      pointer-events: none;
+      animation: startInExit 250ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+    .start-in-aurora {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      animation: startInGlowIn 360ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+      background:
+        radial-gradient(circle at 44% 44%, color-mix(in srgb, var(--primary) 24%, transparent) 0%, transparent 48%),
+        radial-gradient(circle at 58% 56%, color-mix(in srgb, var(--secondary) 20%, transparent) 0%, transparent 46%);
+    }
+    body.light-mode .start-in-aurora {
+      background:
+        radial-gradient(circle at 44% 44%, color-mix(in srgb, var(--primary) 16%, transparent) 0%, transparent 48%),
+        radial-gradient(circle at 58% 56%, color-mix(in srgb, var(--secondary) 14%, transparent) 0%, transparent 46%);
+    }
+    .start-in-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+    }
+    .start-in-emblem-wrap {
+      position: relative;
+      width: 156px;
+      height: 156px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .start-in-ring {
+      position: absolute;
+      width: 92px;
+      height: 92px;
+      border-radius: 26px;
+      border: 1.6px solid color-mix(in srgb, var(--primary) 85%, transparent);
+      box-shadow: 0 0 18px color-mix(in srgb, var(--secondary) 28%, transparent);
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: startInRingExpand 640ms cubic-bezier(0.16, 1, 0.3, 1) 80ms forwards;
+    }
+    .start-in-bloom {
+      position: absolute;
+      width: 116px;
+      height: 116px;
+      border-radius: 50%;
+      background: radial-gradient(circle, color-mix(in srgb, var(--primary) 42%, transparent) 0%, transparent 72%);
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: startInBloomIn 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .start-in-logo {
+      position: relative;
+      width: 92px;
+      height: 92px;
+      border-radius: 26px;
+      background: linear-gradient(155deg, rgba(15, 23, 42, 0.96) 0%, rgba(30, 41, 59, 0.92) 100%);
+      border: 1.2px solid color-mix(in srgb, var(--primary) 55%, rgba(255, 255, 255, 0.2));
+      box-shadow: 0 16px 40px color-mix(in srgb, var(--secondary) 32%, transparent);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      opacity: 0;
+      transform: scale(0.74);
+      will-change: transform, opacity;
+      animation: startInLogoPop 420ms cubic-bezier(0.22, 1.18, 0.36, 1) forwards;
+    }
+    .start-in-logo::after {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      width: 60%;
+      background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.36) 50%, transparent 100%);
+      transform: translateX(-160%) rotate(18deg);
+      animation: startInShimmer 480ms cubic-bezier(0.35, 0, 0.2, 1) 220ms forwards;
+      pointer-events: none;
+    }
+    .start-in-wordmark {
+      direction: ltr;
+      unicode-bidi: isolate;
+      margin-top: 6px;
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 27px;
+      letter-spacing: 2.5px;
+      color: var(--text-primary);
+      opacity: 0;
+      transform: translateY(14px) scale(0.94);
+      will-change: transform, opacity;
+      animation: startInWordmark 340ms cubic-bezier(0.16, 1, 0.3, 1) 150ms forwards;
+    }
+    .start-in-bar {
+      margin-top: 10px;
+      width: 56px;
+      height: 3px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--primary), var(--secondary));
+      opacity: 0;
+      transform: scaleX(0.01);
+      will-change: transform, opacity;
+      animation: startInBar 320ms cubic-bezier(0.16, 1, 0.3, 1) 250ms forwards;
+    }
+    @keyframes startInGlowIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes startInBloomIn {
+      from { opacity: 0; transform: scale(0.74); }
+      to { opacity: 0.55; transform: scale(1); }
+    }
+    @keyframes startInLogoPop {
+      0% { opacity: 0; transform: scale(0.74); }
+      65% { opacity: 1; transform: scale(1.03); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes startInRingExpand {
+      0% { opacity: 0.65; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.72); }
+    }
+    @keyframes startInShimmer {
+      0% { transform: translateX(-160%) rotate(18deg); }
+      100% { transform: translateX(260%) rotate(18deg); }
+    }
+    @keyframes startInWordmark {
+      from { opacity: 0; transform: translateY(14px) scale(0.94); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes startInBar {
+      from { opacity: 0; transform: scaleX(0.01); }
+      to { opacity: 1; transform: scaleX(1); }
+    }
+    @keyframes startInExit {
+      from { opacity: 1; transform: scale(1); }
+      to { opacity: 0; transform: scale(1.045); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #startInOverlay { display: none !important; }
+    }
+    body.reduce-motion #startInOverlay { display: none !important; }
   </style>
 </head>
 <body>
@@ -1226,6 +1385,25 @@
     <div class="ambient-orb orb-1"></div>
     <div class="ambient-orb orb-2"></div>
     <div class="ambient-grid"></div>
+  </div>
+
+  <!-- 0. START-IN LAUNCH OVERLAY -->
+  <div id="startInOverlay" aria-hidden="true">
+    <div class="start-in-aurora"></div>
+    <div class="start-in-stage">
+      <div class="start-in-emblem-wrap">
+        <div class="start-in-ring"></div>
+        <div class="start-in-bloom"></div>
+        <div class="start-in-logo">
+          <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+      </div>
+      <div class="start-in-wordmark">Vaultix</div>
+      <div class="start-in-bar"></div>
+    </div>
   </div>
 
   <!-- 1. AUTH WELCOME GATE -->
@@ -2671,6 +2849,45 @@
       S.ccpAccounts = safeJsonParse(S.secrets.ccpAccountsJson, []);
     }
 
+    const MAX_PROCESSED_SMS_KEYS = 2000;
+    const MAX_PROCESSED_SMS_JSON_CHARS = 95000;
+    function canonicalSmsKey(rawId) {
+      return String(rawId || "").trim().replace(/^added_log_/, "").replace(/^bal_op_/, "").trim();
+    }
+    function normalizeProcessedSmsKeys(keys) {
+      const seen = new Set();
+      (Array.isArray(keys) ? keys : []).forEach((raw) => {
+        const trimmed = String(raw || "").trim();
+        if (!trimmed) return;
+        if (trimmed.startsWith("added_log_")) {
+          seen.add(trimmed);
+        } else {
+          const base = canonicalSmsKey(trimmed);
+          if (base) seen.add(base);
+        }
+      });
+      const list = [...seen].slice(-MAX_PROCESSED_SMS_KEYS);
+      let json = JSON.stringify(list);
+      while (list.length && json.length > MAX_PROCESSED_SMS_JSON_CHARS) {
+        list.shift();
+        json = JSON.stringify(list);
+      }
+      return { list, json };
+    }
+    function mergeProcessedSmsKeysJson(firstJson, secondJson) {
+      const a = safeJsonParse(firstJson, []);
+      const b = safeJsonParse(secondJson, []);
+      return normalizeProcessedSmsKeys([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]);
+    }
+    function getAddedSourceSmsIdSet() {
+      const out = new Set();
+      (Array.isArray(S.transactions) ? S.transactions : []).forEach((t) => {
+        const sid = canonicalSmsKey(t?.sourceSmsId || "");
+        if (sid) out.add(sid);
+      });
+      return out;
+    }
+
     function saveLocalSnapshot() {
       const targetKey = activeSnapshotStorageKey();
       if (!targetKey) return Promise.resolve();
@@ -3318,7 +3535,7 @@
           userId: S.user.uid,
           baridiMobSmsSyncEnabled: Boolean(m.baridiMobSmsSyncEnabled),
           pendingSmsSuggestionsJson: String(m.pendingSmsSuggestionsJson || "[]").slice(0, 179000),
-          processedSmsKeysJson: String(m.processedSmsKeysJson || "[]").slice(0, 99000),
+          processedSmsKeysJson: normalizeProcessedSmsKeys(safeJsonParse(m.processedSmsKeysJson, [])).json,
           smsSyncBaselineTimestampMillis: Math.max(0, Math.round(Number(m.smsSyncBaselineTimestampMillis || 0))),
           latestSmsBalanceAmount: (() => {
             const rawBal = Number(m.latestSmsBalanceAmount ?? -1);
@@ -3366,7 +3583,7 @@
         S.syncStatus = "Syncing";
         const cleanId = docIdForTx(tx.id);
         const ref = doc(S.fbDb, "users", S.user.uid, "transactions", cleanId);
-        await writeWithMeta(ref, {
+        const txPayload = {
           userId: S.user.uid,
           type: tx.type === "INCOME" ? "INCOME" : "EXPENSE",
           amount: Math.max(0, Number(tx.amount || 0)),
@@ -3376,7 +3593,10 @@
           dateMillis: Math.max(0, Math.round(Number(tx.dateMillis || Date.now()))),
           salaryCredit: Boolean(tx.salaryCredit),
           paidFromSavings: Boolean(tx.paidFromSavings)
-        });
+        };
+        const cleanSmsId = String(tx.sourceSmsId || "").trim().slice(0, 128);
+        if (cleanSmsId) txPayload.sourceSmsId = cleanSmsId;
+        await writeWithMeta(ref, txPayload);
       } catch (e) {
         console.warn("pushTransactionDoc error:", e);
         S.syncStatus = "Error";
@@ -3838,8 +4058,17 @@
 
       // 3. vault_settings/sms_sync
       S.unsubs.push(onSnapshot(doc(S.fbDb, "users", uid, "vault_settings", "sms_sync"), (snap) => {
+        if (!isActiveSession()) return;
         if (snap.exists()) {
-          S.smsSync = { ...defaultSmsSyncSettings(), ...snap.data() };
+          const prevSmsSync = S.smsSync || defaultSmsSyncSettings();
+          const incoming = snap.data();
+          const mergedSmsSync = { ...defaultSmsSyncSettings(), ...incoming };
+          const incomingReset = Number(incoming.smsSyncBaselineTimestampMillis || 0) > Number(prevSmsSync.smsSyncBaselineTimestampMillis || 0) &&
+            (!incoming.processedSmsKeysJson || String(incoming.processedSmsKeysJson).trim() === "[]");
+          mergedSmsSync.processedSmsKeysJson = incomingReset
+            ? "[]"
+            : mergeProcessedSmsKeysJson(incoming.processedSmsKeysJson, prevSmsSync.processedSmsKeysJson).json;
+          S.smsSync = mergedSmsSync;
           rebuildParsedCaches();
           saveLocalSnapshot();
           runAutoAddSmsTaxes();
@@ -7002,9 +7231,9 @@
             </div>
             ${newestFirst.length ? `<button class="btn btn-sm btn-danger" data-action="sms-clear-balance-history">${svgIcon("trash", 13)} ${tr("Clear", "مسح")}</button>` : ""}
           </div>
-          ${visible.length ? visible.map((snap) => {
-            const baseKey = String(snap.id || "").replace(/^bal_op_/, "");
-            const isAdded = processedSet.has(`added_log_${baseKey}`);
+          ${visible.length ? (() => { const addedSourceIds = getAddedSourceSmsIdSet(); return visible.map((snap) => {
+            const baseKey = canonicalSmsKey(snap.id);
+            const isAdded = addedSourceIds.has(baseKey) || processedSet.has(`added_log_${baseKey}`);
             const effDelta = (snap.hasTransaction && Number(snap.transactionAmount || 0) > 0)
               ? (snap.isExpense ? -Number(snap.transactionAmount) : Number(snap.transactionAmount))
               : deltaById[snap.id];
@@ -7029,7 +7258,7 @@
                 ${canAdd ? `<div style="display:flex;justify-content:flex-end;"><button class="btn btn-sm" data-action="sms-log-add-to" data-id="${esc(snap.id)}" data-delta="${effDelta === null ? "" : String(effDelta)}">Add To</button></div>` : ""}
               </div>
             `;
-          }).join("") : `<div style="font-size:12.5px;color:var(--text-muted);padding:12px 0;text-align:center;">${tr("No balance log entries yet.", "لا توجد أرصدة مسجلة بعد.")}</div>`}
+          }).join(""); })() : `<div style="font-size:12.5px;color:var(--text-muted);padding:12px 0;text-align:center;">${tr("No balance log entries yet.", "لا توجد أرصدة مسجلة بعد.")}</div>`}
           ${newestFirst.length > 8 ? `<button class="btn btn-sm" data-action="sms-toggle-balance-history">${S.smsShowAllBalanceHistory ? tr("Show Latest 8", "عرض أحدث 8") : `${tr("Show All", "عرض الكل")} (${newestFirst.length})`}</button>` : ""}
         </div>
       `;
@@ -8155,16 +8384,16 @@
         const idx = S.pendingSms.findIndex((x) => x.id === actEl.dataset.id);
         if (idx >= 0) {
           const s = S.pendingSms.splice(idx, 1)[0];
-          const baseKey = String(s.id || "").replace(/^bal_op_/, "");
-          const nextKeys = new Set(S.processedSmsKeys);
-          [s.id, baseKey, `bal_op_${baseKey}`, `added_log_${baseKey}`].forEach((k) => nextKeys.add(k));
-          S.processedSmsKeys = [...nextKeys];
-          S.smsSync.processedSmsKeysJson = JSON.stringify(S.processedSmsKeys);
+          const baseKey = canonicalSmsKey(s.id);
+          const mergedKeys = normalizeProcessedSmsKeys([...S.processedSmsKeys, baseKey]);
+          S.processedSmsKeys = mergedKeys.list;
+          S.smsSync.processedSmsKeysJson = mergedKeys.json;
           S.smsSync.pendingSmsSuggestionsJson = JSON.stringify(S.pendingSms);
           const tx = {
             id: docIdForTx(nextNumericRecordId()), type: s.isExpense ? "EXPENSE" : "INCOME", amount: Number(s.amount || 0),
             category: s.suggestedCategory || "other", title: tr(s.suggestedTitleEn || "BaridiMob", s.suggestedTitleAr || "بريدي موب"),
-            note: s.rawBody || "", dateMillis: Number(s.receivedAtMillis || Date.now()), salaryCredit: false, paidFromSavings: false
+            note: s.rawBody || "", dateMillis: Number(s.receivedAtMillis || Date.now()), salaryCredit: false, paidFromSavings: false,
+            sourceSmsId: baseKey.slice(0, 128)
           };
           S.transactions.unshift(tx);
           await pushTransactionDoc(tx);
@@ -8199,10 +8428,9 @@
           S.smsBalanceHistory.sort((a, b) => Number(a.timestampMillis || 0) - Number(b.timestampMillis || 0));
           S.smsSync.smsBalanceHistoryJson = JSON.stringify(S.smsBalanceHistory);
         }
-        const nextKeys = new Set(S.processedSmsKeys);
-        [id, baseKey, `bal_op_${baseKey}`].forEach((k) => { if (k) nextKeys.add(k); });
-        S.processedSmsKeys = [...nextKeys];
-        S.smsSync.processedSmsKeysJson = JSON.stringify(S.processedSmsKeys);
+        const mergedKeys = normalizeProcessedSmsKeys([...S.processedSmsKeys, baseKey]);
+        S.processedSmsKeys = mergedKeys.list;
+        S.smsSync.processedSmsKeysJson = mergedKeys.json;
         S.smsSync.pendingSmsSuggestionsJson = JSON.stringify(S.pendingSms);
         await pushSmsSyncSettings();
         showToast(tr("Moved to Transactions & Balance Log", "تم نقل العملية إلى سجل العمليات والأرصدة"));
@@ -8932,6 +9160,7 @@
         const fallbackTitle = type === "EXPENSE"
           ? tr("BaridiMob Expense (ALG Poste)", "مصروف بريدي موب (بريد الجزائر)")
           : tr("BaridiMob Income (ALG Poste)", "دخل بريدي موب (بريد الجزائر)");
+        const baseKey = canonicalSmsKey(snap.id);
         const tx = {
           id: docIdForTx(nextNumericRecordId()),
           type,
@@ -8941,15 +9170,14 @@
           note: `${snap.sender || "ALG Poste"}: ${snap.rawBody || ""}`.slice(0, 240),
           dateMillis: Number(snap.timestampMillis || Date.now()),
           salaryCredit: false,
-          paidFromSavings: false
+          paidFromSavings: false,
+          sourceSmsId: baseKey.slice(0, 128)
         };
         S.transactions.unshift(tx);
-        const baseKey = String(snap.id || "").replace(/^bal_op_/, "");
-        const nextKeys = new Set(S.processedSmsKeys);
-        [snap.id, baseKey, `bal_op_${baseKey}`, `added_log_${baseKey}`].forEach((k) => { if (k) nextKeys.add(k); });
-        S.processedSmsKeys = [...nextKeys];
-        S.smsSync.processedSmsKeysJson = JSON.stringify(S.processedSmsKeys);
-        S.pendingSms = S.pendingSms.filter((x) => x.id !== snap.id && String(x.id || "").replace(/^bal_op_/, "") !== baseKey);
+        const mergedKeys = normalizeProcessedSmsKeys([...S.processedSmsKeys, baseKey]);
+        S.processedSmsKeys = mergedKeys.list;
+        S.smsSync.processedSmsKeysJson = mergedKeys.json;
+        S.pendingSms = S.pendingSms.filter((x) => canonicalSmsKey(x.id) !== baseKey);
         S.smsSync.pendingSmsSuggestionsJson = JSON.stringify(S.pendingSms);
         await pushTransactionDoc(tx);
         await pushSmsSyncSettings();
@@ -9195,6 +9423,34 @@
     // ------------------------------------------------------------------
     // 18. BOOT APPLICATION
     // ------------------------------------------------------------------
+    function runStartInOverlay() {
+      const overlay = document.getElementById("startInOverlay");
+      if (!overlay) return;
+      const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const appReduced = Boolean(S.primary?.reduceMotionEnabled || S.primary?.powerSavingModeEnabled);
+      if (prefersReduced || appReduced) {
+        overlay.remove();
+        return;
+      }
+      const exitTimer = setTimeout(() => {
+        overlay.classList.add("is-exiting");
+        const removeTimer = setTimeout(() => {
+          overlay.remove();
+        }, 290);
+        overlay.addEventListener("animationend", (e) => {
+          if (e.target === overlay && e.animationName === "startInExit") {
+            clearTimeout(removeTimer);
+            overlay.remove();
+          }
+        });
+      }, 720);
+      // Safety guarantee so the overlay never lingers
+      setTimeout(() => {
+        clearTimeout(exitTimer);
+        if (document.body.contains(overlay)) overlay.remove();
+      }, 1400);
+    }
+
     let lastAuthUid = null;
     async function boot() {
       installWebErrorHandlers();
@@ -9209,6 +9465,7 @@
         S.__activeDisplayRealmLoaded = "guest_local";
       }
       applyTheme();
+      runStartInOverlay();
       initFirebase();
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/sw.js?v=4", { updateViaCache: "none" }).catch(() => {});

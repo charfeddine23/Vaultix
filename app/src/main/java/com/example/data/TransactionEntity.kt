@@ -19,5 +19,6 @@ data class TransactionEntity(
     val note: String = "",
     val dateMillis: Long = System.currentTimeMillis(),
     val isSalaryCredit: Boolean = false,
-    val isPaidFromSavings: Boolean = false
+    val isPaidFromSavings: Boolean = false,
+    val sourceSmsId: String = ""
 )

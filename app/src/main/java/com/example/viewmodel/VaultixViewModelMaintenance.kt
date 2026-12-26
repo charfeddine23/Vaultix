@@ -147,6 +147,10 @@ internal suspend fun VaultixViewModel.drainQueuedCloudSms(uid: String) {
             )
         }
 
+        val addedSourceSmsIds = activeDao().getAllSourceSmsIds()
+            .map { AlgPosteSmsCodec.canonicalSmsKey(it) }
+            .filter { it.isNotEmpty() }
+            .toSet()
         val newSnapIds = directSnaps.map { it.id }.toSet()
         prefsManager.updateSettings { current ->
             if (_storageRealm.value != StorageRealm.CLOUD_MEMORY) return@updateSettings current
@@ -189,9 +193,7 @@ internal suspend fun VaultixViewModel.drainQueuedCloudSms(uid: String) {
                     .distinctBy { it.id.removePrefix("bal_op_") }
                     .filter { candidate ->
                         val baseKey = candidate.id.removePrefix("bal_op_")
-                        candidate.id !in processed &&
-                            baseKey !in processed &&
-                            "bal_op_$baseKey" !in processed &&
+                        !AlgPosteSmsCodec.isProcessedKey(candidate.id, processed, addedSourceSmsIds) &&
                             baseKey !in existingBaseIds
                     }
             } else {

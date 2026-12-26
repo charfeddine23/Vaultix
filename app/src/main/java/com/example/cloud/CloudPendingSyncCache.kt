@@ -697,10 +697,18 @@ object CloudPendingSyncCache {
             } else {
                 cloud.pendingSmsSuggestionsJson
             },
-            processedSmsKeysJson = if ("processedSmsKeysJson" in dirtyFields || (cloud.processedSmsKeysJson == "[]" && localPending.processedSmsKeysJson != "[]")) {
-                localPending.processedSmsKeysJson
-            } else {
-                cloud.processedSmsKeysJson
+            processedSmsKeysJson = run {
+                val explicitFreshReset = "smsSyncBaselineTimestampMillis" in dirtyFields &&
+                    localPending.smsSyncBaselineTimestampMillis > cloud.smsSyncBaselineTimestampMillis &&
+                    localPending.processedSmsKeysJson.trim() in setOf("", "[]")
+                if (explicitFreshReset) {
+                    "[]"
+                } else {
+                    com.example.sms.AlgPosteSmsCodec.mergeProcessedKeysJson(
+                        cloud.processedSmsKeysJson,
+                        localPending.processedSmsKeysJson
+                    )
+                }
             },
             smsSyncBaselineTimestampMillis = if ("smsSyncBaselineTimestampMillis" in dirtyFields) {
                 localPending.smsSyncBaselineTimestampMillis
