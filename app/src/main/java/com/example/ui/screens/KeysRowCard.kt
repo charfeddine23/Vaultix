@@ -78,6 +78,7 @@ import com.example.data.PasswordStrengthLevel
 import com.example.data.VaultAppPresets
 import com.example.data.VaultKeyEntry
 import com.example.ui.components.GlassCard
+import com.example.ui.components.LocalIsSwipeRowDragging
 import com.example.ui.components.VaultAppEmblemBadge
 import com.example.ui.components.adaptivePrimary
 import com.example.ui.i18n.formatPercent
@@ -115,11 +116,12 @@ internal fun VaultKeyRowCard(
     // Standardized 0.5s hold (~100ms TapTimeout + 400ms linear fill)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val isSwipeDragging = LocalIsSwipeRowDragging.current
     val holdAnim = remember { Animatable(0f) }
     var didTriggerLongPress by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isPressed) {
-        if (isPressed) {
+    LaunchedEffect(isPressed, isSwipeDragging) {
+        if (isPressed && !isSwipeDragging) {
             didTriggerLongPress = false
             holdAnim.snapTo(0f)
             delay(100L)
@@ -293,8 +295,7 @@ internal fun VaultKeyRowCard(
                     visible = isExpanded,
                     enter = fadeIn(
                         animationSpec = tween(
-                            durationMillis = 220,
-                            delayMillis = 35,
+                            durationMillis = 200,
                             easing = FastOutSlowInEasing
                         )
                     ) + expandVertically(
@@ -431,7 +432,7 @@ internal fun VaultKeyRowCard(
                                     AnimatedContent(
                                         targetState = isVisible,
                                         transitionSpec = {
-                                            fadeIn(tween(120, delayMillis = 60)) togetherWith fadeOut(tween(60))
+                                            fadeIn(tween(120)) togetherWith fadeOut(tween(70))
                                         },
                                         label = "secret_reveal_anim"
                                     ) { revealed ->

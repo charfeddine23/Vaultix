@@ -436,7 +436,7 @@ fun CcpsScreen(
 
     AuraUnifiedHubScaffold(
         modifier = modifier,
-        backdropInvalidationKey = listOf(deckPagerState.currentPage, accounts.size, withRipCount, selectedCcpId),
+        backdropInvalidationKey = listOf(deckPagerState.currentPage, accounts.size, withRipCount),
         topBar = {
             val actions = buildList {
                 if (hasAppUpdateAvailable) {

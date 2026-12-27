@@ -219,9 +219,9 @@ internal fun AuraUnifiedHubTopBar(
                 if (reduceMotion) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    (fadeIn(tween(120, delayMillis = 60, easing = FastOutSlowInEasing)) +
-                        scaleIn(initialScale = 0.92f, animationSpec = tween(120, delayMillis = 60, easing = FastOutSlowInEasing))) togetherWith
-                        fadeOut(tween(60, easing = FastOutSlowInEasing))
+                    (fadeIn(tween(130, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.92f, animationSpec = tween(130, easing = FastOutSlowInEasing))) togetherWith
+                        fadeOut(tween(75, easing = FastOutSlowInEasing))
                 }
             },
             label = "unified_top_bar_actions"
@@ -456,7 +456,7 @@ internal fun AuraUnifiedHeroMetricDisplay(
         ) {
             AnimatedContent(
                 targetState = topLabel,
-                transitionSpec = { fadeIn(tween(120, delayMillis = 60)) togetherWith fadeOut(tween(60)) },
+                transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(70)) },
                 label = "unified_hero_top_label"
             ) { text ->
                 Text(

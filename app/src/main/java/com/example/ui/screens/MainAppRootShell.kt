@@ -161,13 +161,13 @@ fun MainAppScreen(
                     if (disableMotion) {
                         fadeIn(tween(durationMillis = 0)).togetherWith(fadeOut(tween(durationMillis = 0)))
                     } else {
-                        (fadeIn(tween(durationMillis = 180, delayMillis = 80, easing = FastOutSlowInEasing)) +
+                        (fadeIn(tween(durationMillis = 170, easing = FastOutSlowInEasing)) +
                             scaleIn(
                                 initialScale = 0.99f,
-                                animationSpec = tween(durationMillis = 180, delayMillis = 80, easing = FastOutSlowInEasing)
+                                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
                             ))
                             .togetherWith(
-                                fadeOut(tween(durationMillis = 80, easing = FastOutSlowInEasing))
+                                fadeOut(tween(durationMillis = 90, easing = FastOutSlowInEasing))
                             )
                     }
                 },

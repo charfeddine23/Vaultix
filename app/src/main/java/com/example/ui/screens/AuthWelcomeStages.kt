@@ -525,11 +525,11 @@ internal fun SheetAuthStage(
                                     fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                                 } else {
                                     val forward = targetState.ordinal >= initialState.ordinal
-                                    (fadeIn(tween(160, delayMillis = 80, easing = FastOutSlowInEasing)) +
-                                        slideInHorizontally(tween(180, delayMillis = 80, easing = FastOutSlowInEasing)) { w ->
+                                    (fadeIn(tween(170, easing = FastOutSlowInEasing)) +
+                                        slideInHorizontally(tween(190, easing = FastOutSlowInEasing)) { w ->
                                             if (forward) w / 12 else -w / 12
                                         }).togetherWith(
-                                        fadeOut(tween(80, easing = FastOutSlowInEasing))
+                                        fadeOut(tween(90, easing = FastOutSlowInEasing))
                                     )
                                 }
                             },

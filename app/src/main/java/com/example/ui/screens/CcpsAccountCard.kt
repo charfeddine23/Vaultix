@@ -77,6 +77,7 @@ import com.example.data.CcpAccountEntry
 import com.example.data.HubVaultCodec
 import com.example.data.VaultAppPresets
 import com.example.ui.components.GlassCard
+import com.example.ui.components.LocalIsSwipeRowDragging
 import com.example.ui.components.VaultAppEmblemBadge
 import com.example.ui.components.adaptivePrimary
 import com.example.ui.i18n.isolateLtr
@@ -115,11 +116,12 @@ internal fun CcpAccountCard(
     // Standardized 0.5s hold (~100ms TapTimeout + 400ms linear progress)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val isSwipeDragging = LocalIsSwipeRowDragging.current
     val holdAnim = remember { Animatable(0f) }
     var didTriggerLongPress by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isPressed) {
-        if (isPressed) {
+    LaunchedEffect(isPressed, isSwipeDragging) {
+        if (isPressed && !isSwipeDragging) {
             didTriggerLongPress = false
             holdAnim.snapTo(0f)
             delay(100L)
@@ -300,8 +302,7 @@ internal fun CcpAccountCard(
                     visible = isExpanded,
                     enter = fadeIn(
                         animationSpec = tween(
-                            durationMillis = 220,
-                            delayMillis = 35,
+                            durationMillis = 200,
                             easing = FastOutSlowInEasing
                         )
                     ) + expandVertically(
@@ -404,7 +405,7 @@ internal fun CcpAccountCard(
                                     }
                                     AnimatedContent(
                                         targetState = ccpDisplay,
-                                        transitionSpec = { fadeIn(tween(120, delayMillis = 60)) togetherWith fadeOut(tween(60)) },
+                                        transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(70)) },
                                         label = "ccp_digits_anim"
                                     ) { textVal ->
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -480,7 +481,7 @@ internal fun CcpAccountCard(
                                     }
                                     AnimatedContent(
                                         targetState = ripDisplay,
-                                        transitionSpec = { fadeIn(tween(120, delayMillis = 60)) togetherWith fadeOut(tween(60)) },
+                                        transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(70)) },
                                         label = "rip_digits_anim"
                                     ) { textVal ->
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

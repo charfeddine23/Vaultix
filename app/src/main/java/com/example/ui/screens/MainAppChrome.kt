@@ -304,18 +304,18 @@ internal fun MainAppRouteTransitionHost(
                     val silkEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     ContentTransform(
                         targetContentEnter = slideInHorizontally(
-                            animationSpec = tween(durationMillis = 150, delayMillis = 60, easing = silkEase)
+                            animationSpec = tween(durationMillis = 160, easing = silkEase)
                         ) { fullWidth -> (fullWidth * 0.03f * dir).roundToInt() } +
-                            fadeIn(tween(durationMillis = 130, delayMillis = 60, easing = silkEase)),
+                            fadeIn(tween(durationMillis = 140, easing = silkEase)),
                         initialContentExit = fadeOut(
-                            animationSpec = tween(durationMillis = 60, easing = FastOutSlowInEasing)
+                            animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing)
                         )
                     )
                 } else {
-                    (fadeIn(tween(durationMillis = 140, delayMillis = 75, easing = FastOutSlowInEasing)) +
-                        scaleIn(initialScale = 0.99f, animationSpec = tween(durationMillis = 140, delayMillis = 75, easing = FastOutSlowInEasing)))
+                    (fadeIn(tween(durationMillis = 150, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.99f, animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)))
                         .togetherWith(
-                            fadeOut(tween(durationMillis = 75, easing = FastOutSlowInEasing))
+                            fadeOut(tween(durationMillis = 85, easing = FastOutSlowInEasing))
                         )
                 }
             }

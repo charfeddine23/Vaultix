@@ -92,7 +92,7 @@
     .ambient-orb {
       position: absolute;
       border-radius: 50%;
-      filter: blur(95px);
+      filter: blur(64px);
       opacity: 0.34;
       will-change: transform;
       animation: orbDrift 18s ease-in-out infinite alternate;
@@ -150,7 +150,7 @@
     [dir="rtl"] .rtl-flip svg { transform: scaleX(-1); }
     .hidden { display: none !important; }
     .stealth-blur { filter: blur(10px); user-select: none; transition: filter 0.22s ease; }
-    .shield-active .shield-target { filter: blur(12px); opacity: 0.5; transition: all 0.22s ease; }
+    .shield-active .shield-target { filter: blur(12px); opacity: 0.5; transition: filter 0.2s ease, opacity 0.2s ease; }
 
     .breathing-glow .hero-card {
       animation: breatheGlow 4.6s ease-in-out infinite;
@@ -214,8 +214,8 @@
       width: 288px;
       flex-shrink: 0;
       background: color-mix(in srgb, var(--glass-surface) 86%, transparent);
-      backdrop-filter: blur(calc(var(--blur-px) + 6px));
-      -webkit-backdrop-filter: blur(calc(var(--blur-px) + 6px));
+      backdrop-filter: blur(min(var(--blur-px), 16px));
+      -webkit-backdrop-filter: blur(min(var(--blur-px), 16px));
       border-inline-end: 1px solid var(--border-subtle);
       display: flex;
       flex-direction: column;
@@ -256,8 +256,8 @@
       position: sticky;
       top: 0;
       background: color-mix(in srgb, var(--glass-surface) 92%, transparent);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       z-index: 4;
     }
     .drawer-settings-body {
@@ -368,8 +368,8 @@
       min-height: calc(64px + env(safe-area-inset-top, 0px));
       padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
       background: color-mix(in srgb, var(--bg-start) 72%, transparent);
-      backdrop-filter: blur(calc(var(--blur-px) + 4px)) saturate(140%);
-      -webkit-backdrop-filter: blur(calc(var(--blur-px) + 4px)) saturate(140%);
+      backdrop-filter: blur(min(var(--blur-px), 14px)) saturate(135%);
+      -webkit-backdrop-filter: blur(min(var(--blur-px), 14px)) saturate(135%);
       border-bottom: 1px solid var(--border-subtle);
       display: flex;
       align-items: center;
@@ -622,8 +622,8 @@
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, calc(0.08 * var(--lg-specular, 0.85))),
         var(--shadow-card);
-      backdrop-filter: blur(var(--blur-px)) saturate(135%);
-      -webkit-backdrop-filter: blur(var(--blur-px)) saturate(135%);
+      backdrop-filter: blur(min(var(--blur-px), 12px)) saturate(130%);
+      -webkit-backdrop-filter: blur(min(var(--blur-px), 12px)) saturate(130%);
       transition: transform 0.24s var(--ease-spring), border-color 0.22s ease, box-shadow 0.24s ease;
     }
     body.lg-lab-active .glass-card {
@@ -860,7 +860,7 @@
       color: var(--text-secondary);
       text-align: center;
       white-space: nowrap;
-      transition: all 0.2s var(--ease-spring);
+      transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s var(--ease-spring);
     }
     .seg-tab:hover { color: var(--text-primary); }
     .seg-tab.active {
@@ -972,8 +972,8 @@
       border-radius: 16px;
       background: color-mix(in srgb, var(--glass-surface) 78%, var(--glass-card));
       border: 1px solid var(--border-subtle);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
       flex-wrap: wrap;
     }
@@ -1068,8 +1068,8 @@
       border-radius: 999px;
       background: color-mix(in srgb, var(--glass-surface) 84%, transparent);
       border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border-subtle));
-      backdrop-filter: blur(26px) saturate(150%);
-      -webkit-backdrop-filter: blur(26px) saturate(150%);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.14),
         0 20px 48px rgba(2, 6, 23, 0.56);
@@ -1090,7 +1090,7 @@
       color: var(--text-secondary);
       font-size: 10.5px;
       font-weight: 700;
-      transition: all 0.2s var(--ease-spring);
+      transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s var(--ease-spring);
     }
     .dock-btn:hover { color: var(--text-primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
     .dock-btn.active {
@@ -1127,8 +1127,8 @@
       inset: 0;
       z-index: 150;
       background: rgba(2, 6, 23, 0.74);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1176,8 +1176,8 @@
       width: 100%;
       max-width: 452px;
       background: color-mix(in srgb, var(--dialog-bg) 90%, transparent);
-      backdrop-filter: blur(28px);
-      -webkit-backdrop-filter: blur(28px);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
       border: 1px solid color-mix(in srgb, var(--primary) 38%, var(--border-subtle));
       border-radius: 30px;
       padding: 28px;
@@ -1199,7 +1199,8 @@
       padding: 12px 18px;
       border-radius: 15px;
       background: color-mix(in srgb, var(--dialog-bg) 94%, transparent);
-      backdrop-filter: blur(18px);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       border: 1px solid var(--primary);
       color: var(--text-primary);
       font-size: 13px;
@@ -2895,10 +2896,8 @@
       body.classList.toggle("lg-lab-active", Boolean(S.primary.liquidGlassLabEnabled && !S.primary.powerSavingModeEnabled));
       if (window.__themeSwitchRaf) cancelAnimationFrame(window.__themeSwitchRaf);
       window.__themeSwitchRaf = requestAnimationFrame(() => {
-        window.__themeSwitchRaf = requestAnimationFrame(() => {
-          body.classList.remove("theme-switching");
-          window.__themeSwitchRaf = 0;
-        });
+        body.classList.remove("theme-switching");
+        window.__themeSwitchRaf = 0;
       });
 
       const cornerMap = { SHARP: "10px", MEDIUM: "16px", ROUNDED: "22px", PILL: "28px" };
@@ -6965,7 +6964,7 @@
           </div>
 
           <div style="overflow:hidden;border-radius:26px;padding:6px;">
-            <div class="hero-card col-gap" style="border-radius:${clamp(p.liquidGlassCornerRadiusDp, 8, 36)}px;backdrop-filter:blur(${clamp(p.liquidGlassBlurRadiusDp, 0, 34)}px);transform:scale(${clamp(p.liquidGlassLensZoom, 0.9, 1.15)});transition:all .2s ease;">
+            <div class="hero-card col-gap" style="border-radius:${clamp(p.liquidGlassCornerRadiusDp, 8, 36)}px;backdrop-filter:blur(${clamp(p.liquidGlassBlurRadiusDp, 0, 20)}px);transform:scale(${clamp(p.liquidGlassLensZoom, 0.9, 1.15)});transition:transform .18s ease,border-radius .18s ease;">
               <div style="display:flex;align-items:center;gap:10px;">
                 ${svgIcon("sparkles", 20)}
                 <div style="font-weight:900;font-size:16px;">${tr("Live Optical Lens Preview", "معاينة العدسة الزجاجية الحية")}</div>
@@ -7290,12 +7289,10 @@
       if (S.__pendingRestoreScrollTop !== null && S.__pendingRestoreScrollTop !== undefined) {
         const restoreY = S.__pendingRestoreScrollTop;
         S.__pendingRestoreScrollTop = null;
-        requestAnimationFrame(() => {
-          if (restoreY > 0) {
-            window.scrollTo({ top: restoreY, behavior: "instant" });
-            if (host) host.scrollTop = restoreY;
-          }
-        });
+        if (restoreY > 0) {
+          window.scrollTo({ top: restoreY, behavior: "instant" });
+          if (host) host.scrollTop = restoreY;
+        }
       }
 
       if (preserveId) {
@@ -7840,7 +7837,10 @@
     // ------------------------------------------------------------------
     let __longPressPinTimer = null;
     let __longPressPinCard = null;
+    let __longPressStartX = 0;
+    let __longPressStartY = 0;
     let __suppressNextClickAfterLongPress = false;
+    let __suppressClickResetTimer = null;
     function cancelLongPressPin() {
       if (__longPressPinTimer) { clearTimeout(__longPressPinTimer); __longPressPinTimer = null; }
       if (__longPressPinCard) { __longPressPinCard.style.transform = ""; __longPressPinCard = null; }
@@ -7852,11 +7852,18 @@
       if (!card) return;
       cancelLongPressPin();
       __longPressPinCard = card;
+      __longPressStartX = e.clientX || 0;
+      __longPressStartY = e.clientY || 0;
       card.style.transform = "scale(0.985)";
       const kind = card.dataset.longpressPin;
       const itemId = card.dataset.id;
       __longPressPinTimer = setTimeout(async () => {
         __suppressNextClickAfterLongPress = true;
+        if (__suppressClickResetTimer) clearTimeout(__suppressClickResetTimer);
+        __suppressClickResetTimer = setTimeout(() => {
+          __suppressNextClickAfterLongPress = false;
+          __suppressClickResetTimer = null;
+        }, 250);
         cancelLongPressPin();
         if (navigator.vibrate) try { navigator.vibrate(22); } catch {}
         if (kind === "key") {
@@ -7883,14 +7890,17 @@
     document.addEventListener("pointerup", cancelLongPressPin);
     document.addEventListener("pointercancel", cancelLongPressPin);
     document.addEventListener("pointermove", (e) => {
-      if (__longPressPinCard && (Math.abs(e.movementX || 0) > 6 || Math.abs(e.movementY || 0) > 6)) {
-        cancelLongPressPin();
+      if (__longPressPinCard) {
+        const dx = Math.abs((e.clientX || 0) - __longPressStartX);
+        const dy = Math.abs((e.clientY || 0) - __longPressStartY);
+        if (dx > 8 || dy > 8) cancelLongPressPin();
       }
     });
 
     document.addEventListener("click", async (e) => {
       if (__suppressNextClickAfterLongPress) {
         __suppressNextClickAfterLongPress = false;
+        if (__suppressClickResetTimer) { clearTimeout(__suppressClickResetTimer); __suppressClickResetTimer = null; }
         e.preventDefault();
         e.stopPropagation();
         return;

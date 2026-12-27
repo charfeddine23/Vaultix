@@ -1,7 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +53,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -257,7 +261,8 @@ fun AuraBottomSheetDialog(
 
     VaultixEdgeToEdgeDialog(
         onDismissRequest = onDismiss,
-        securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff
+        securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff,
+        useFallbackScrim = false
     ) {
         ProvideFullBlurDialogSurface {
             CompositionLocalProvider(
@@ -288,6 +293,18 @@ fun AuraBottomSheetDialog(
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     val maxSheetHeight = maxHeight.coerceAtLeast(240.dp)
+                    val reduceMotion = com.example.ui.theme.LocalReduceMotionEnabled.current
+                    val sheetEnterAnim = remember { Animatable(if (reduceMotion) 1f else 0f) }
+                    LaunchedEffect(Unit) {
+                        if (!reduceMotion && sheetEnterAnim.value < 1f) {
+                            sheetEnterAnim.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing)
+                            )
+                        }
+                    }
+                    val density = LocalDensity.current
+                    val enterSlidePx = with(density) { 26.dp.toPx() }
                     Surface(
                         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
                         color = palette.sheetBackground,
@@ -300,6 +317,11 @@ fun AuraBottomSheetDialog(
                             .widthIn(max = 580.dp)
                             .fillMaxWidth()
                             .heightIn(max = maxSheetHeight)
+                            .graphicsLayer {
+                                val p = sheetEnterAnim.value
+                                alpha = 0.2f + 0.8f * p
+                                translationY = (1f - p) * enterSlidePx
+                            }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -644,6 +666,8 @@ fun AuraSecondaryPillButton(
 /**
  * Shared RTL/LTR-aware horizontal swipe-to-reveal Edit & Delete row wrapper matching CardHub.
  */
+internal val LocalIsSwipeRowDragging = compositionLocalOf { false }
+
 @Composable
 fun AuraSwipeableActionContainer(
     itemKey: Any,
@@ -672,6 +696,7 @@ fun AuraSwipeableActionContainer(
     val maxOffsetPx = swipeSign * revealWidthPx
 
     val offsetX = remember(itemKey) { Animatable(0f) }
+    val isDraggingState = remember(itemKey) { mutableStateOf(false) }
 
     LaunchedEffect(isOpened, isRtl) {
         val target = if (isOpened) maxOffsetPx else 0f
@@ -795,7 +820,11 @@ fun AuraSwipeableActionContainer(
                 .background(palette.cardBackground)
                 .pointerInput(itemKey, isRtl) {
                     detectHorizontalDragGestures(
+                        onDragStart = {
+                            isDraggingState.value = true
+                        },
                         onDragEnd = {
+                            isDraggingState.value = false
                             scope.launch {
                                 val openThreshold = revealWidthPx * 0.42f
                                 val shouldOpen = abs(offsetX.value) >= openThreshold
@@ -810,6 +839,7 @@ fun AuraSwipeableActionContainer(
                             }
                         },
                         onDragCancel = {
+                            isDraggingState.value = false
                             scope.launch {
                                 val target = if (isOpened) maxOffsetPx else 0f
                                 offsetX.animateTo(target, spring(dampingRatio = 0.88f, stiffness = 460f))
@@ -817,6 +847,7 @@ fun AuraSwipeableActionContainer(
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
+                            if (!isDraggingState.value) isDraggingState.value = true
                             scope.launch {
                                 val next = offsetX.value + dragAmount
                                 val clamped = if (isRtl) {
@@ -836,8 +867,11 @@ fun AuraSwipeableActionContainer(
                             }
                         }
                     )
-                },
-            content = content
-        )
+                }
+        ) {
+            CompositionLocalProvider(LocalIsSwipeRowDragging provides isDraggingState.value) {
+                content()
+            }
+        }
     }
 }

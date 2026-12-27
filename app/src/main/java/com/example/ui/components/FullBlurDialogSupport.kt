@@ -253,6 +253,7 @@ fun VaultixEdgeToEdgeDialog(
     onDismissRequest: () -> Unit,
     dismissOnBackPress: Boolean = true,
     securePolicy: SecureFlagPolicy = SecureFlagPolicy.Inherit,
+    useFallbackScrim: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val hostView = LocalView.current
@@ -260,6 +261,7 @@ fun VaultixEdgeToEdgeDialog(
     val composition = rememberCompositionContext()
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val currentDismissOnBack by rememberUpdatedState(dismissOnBackPress)
+    val currentUseFallbackScrim by rememberUpdatedState(useFallbackScrim)
     val currentContent by rememberUpdatedState(content)
     val layoutDirection = LocalLayoutDirection.current
     val screenshotProtected = LocalScreenshotProtection.current
@@ -304,14 +306,13 @@ fun VaultixEdgeToEdgeDialog(
         )
         composeView.setContent {
             val isDark = LiquidGlassTheme.colors.isDark
-            val hasFullBlurHost = LocalFullBlurDialogActive.current ||
-                (LocalModalBlurController.current?.isBlurred == true)
+            val hasFullBlurHost = LocalModalBlurController.current?.isBlurred == true
             CompositionLocalProvider(LocalHostDialogWindow provides dialog.window) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
-                            if (!hasFullBlurHost) {
+                            if (currentUseFallbackScrim && !hasFullBlurHost) {
                                 Modifier.background(
                                     Color(0xFF040812).copy(alpha = if (isDark) 0.58f else 0.42f)
                                 )
@@ -429,9 +430,9 @@ fun ModalBlurBackdropHost(
     val isDark = LiquidGlassTheme.colors.isDark
     val isBlurred = controller.isBlurred
     val animatedBlurDp by animateFloatAsState(
-        targetValue = if (isBlurred && !powerSaving) 44f else 0f,
+        targetValue = if (isBlurred && !powerSaving) 38f else 0f,
         animationSpec = tween(
-            durationMillis = if (reduceMotion) 0 else 210,
+            durationMillis = if (reduceMotion) 0 else 130,
             easing = FastOutSlowInEasing
         ),
         label = "modal_host_full_blur"
@@ -439,7 +440,7 @@ fun ModalBlurBackdropHost(
     val animatedFallbackScrim by animateFloatAsState(
         targetValue = if (isBlurred) {
             if (!powerSaving && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (isDark) 0.28f else 0.18f
+                if (isDark) 0.30f else 0.20f
             } else {
                 if (isDark) 0.58f else 0.44f
             }
@@ -447,7 +448,7 @@ fun ModalBlurBackdropHost(
             0f
         },
         animationSpec = tween(
-            durationMillis = if (reduceMotion) 0 else 210,
+            durationMillis = if (reduceMotion) 0 else 130,
             easing = FastOutSlowInEasing
         ),
         label = "modal_host_scrim"
@@ -531,18 +532,13 @@ fun ProvideFullBlurDialogSurface(
             runCatching {
                 dialogWindow.setFormat(PixelFormat.TRANSLUCENT)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    if (!powerSaving) {
-                        dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                        val params = dialogWindow.attributes
-                        if (params.blurBehindRadius != 96) {
-                            params.blurBehindRadius = 96
-                            dialogWindow.attributes = params
-                        }
-                        dialogWindow.setBackgroundBlurRadius(96)
-                    } else {
-                        dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                        dialogWindow.setBackgroundBlurRadius(0)
+                    dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    val params = dialogWindow.attributes
+                    if (params.blurBehindRadius != 0) {
+                        params.blurBehindRadius = 0
+                        dialogWindow.attributes = params
                     }
+                    dialogWindow.setBackgroundBlurRadius(0)
                 }
             }
         }

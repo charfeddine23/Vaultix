@@ -168,11 +168,11 @@ fun SidebarDrawer(
                 if (reduceMotion) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    val slideIn = slideInHorizontally(tween(150, delayMillis = 65)) { fullWidth ->
+                    val slideIn = slideInHorizontally(tween(160)) { fullWidth ->
                         val sign = if (forward) 1 else -1
                         sign * dir * (fullWidth / 8)
-                    } + fadeIn(tween(130, delayMillis = 65))
-                    val exitOut = fadeOut(tween(65))
+                    } + fadeIn(tween(140))
+                    val exitOut = fadeOut(tween(80))
                     slideIn togetherWith exitOut
                 }
             },

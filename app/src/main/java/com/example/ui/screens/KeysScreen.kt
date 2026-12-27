@@ -467,7 +467,7 @@ fun KeysScreen(
 
     AuraUnifiedHubScaffold(
         modifier = modifier,
-        backdropInvalidationKey = listOf(deckPagerState.currentPage, keys.size, averageScore, selectedKeyId),
+        backdropInvalidationKey = listOf(deckPagerState.currentPage, keys.size, averageScore),
         topBar = {
             val actions = buildList {
                 if (hasAppUpdateAvailable) {

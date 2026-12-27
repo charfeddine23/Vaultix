@@ -266,7 +266,6 @@ internal fun LazyListScope.ccpAccountListItems(
         items(filteredAccounts, key = { it.id }) { acc ->
             val isExpanded = acc.id in expandedCcpIds
             val isDigitsVisible = !isStealth && (acc.id !in hiddenCcpIds)
-            val isSelected = selectedCcpId == acc.id
             val isSwipeOpen = openedSwipeCcpId == acc.id
             Box(
                 modifier = Modifier.animateItem(
@@ -300,15 +299,13 @@ internal fun LazyListScope.ccpAccountListItems(
                     CcpAccountCard(
                         account = acc,
                         isExpanded = isExpanded,
-                        isSelected = isSelected,
+                        isSelected = false,
                         isDigitsVisible = isDigitsVisible,
                         isStealth = isStealth,
                         isArabic = isArabic,
                         onToggleExpand = {
                             if (openedSwipeCcpId != null) {
                                 onOpenedSwipeCcpChange(null)
-                            } else if (selectedCcpId != null) {
-                                onSelectCcpForActions(if (isSelected) null else acc.id)
                             } else {
                                 onToggleExpandCcp(acc.id)
                             }

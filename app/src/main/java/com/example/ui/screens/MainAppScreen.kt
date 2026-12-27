@@ -621,8 +621,6 @@ internal fun AuthenticatedVaultContent(
                                     if (userSettings.powerSavingModeEnabled || isInOpaqueSettingsRoute) return@LaunchedEffect
                                     androidx.compose.runtime.withFrameNanos { }
                                     dockBackdropState.invalidateBackdrop()
-                                    kotlinx.coroutines.delay(140L)
-                                    dockBackdropState.invalidateBackdrop()
                                 }
                                 val activeDockBackdrop = if (userSettings.powerSavingModeEnabled || isInOpaqueSettingsRoute) null else dockBackdropState
                                 val density = LocalDensity.current

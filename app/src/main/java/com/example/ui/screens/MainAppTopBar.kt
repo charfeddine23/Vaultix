@@ -213,9 +213,9 @@ fun MainTopAppBar(
                     if (reduceMotion) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
-                        (fadeIn(tween(120, delayMillis = 60, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.92f, animationSpec = tween(120, delayMillis = 60, easing = FastOutSlowInEasing))) togetherWith
-                            fadeOut(tween(60, easing = FastOutSlowInEasing))
+                        (fadeIn(tween(130, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 0.92f, animationSpec = tween(130, easing = FastOutSlowInEasing))) togetherWith
+                            fadeOut(tween(75, easing = FastOutSlowInEasing))
                     }
                 },
                 label = "top_bar_trailing_actions"

@@ -263,7 +263,6 @@ internal fun LazyListScope.vaultKeyListItems(
         items(filteredItems, key = { it.first.id }) { (entry, analysis) ->
             val isVisible = !isStealth && (entry.id in revealedKeyIds)
             val isExpanded = entry.id in expandedKeyIds
-            val isSelected = selectedKeyId == entry.id
             val isSwipeOpen = openedSwipeKeyId == entry.id
             Box(
                 modifier = Modifier.animateItem(
@@ -299,14 +298,12 @@ internal fun LazyListScope.vaultKeyListItems(
                         analysis = analysis,
                         isVisible = isVisible,
                         isExpanded = isExpanded,
-                        isSelected = isSelected,
+                        isSelected = false,
                         isStealth = isStealth,
                         isArabic = isArabic,
                         onToggleExpand = {
                             if (openedSwipeKeyId != null) {
                                 onOpenedSwipeKeyChange(null)
-                            } else if (selectedKeyId != null) {
-                                onSelectKeyForActions(if (isSelected) null else entry.id)
                             } else {
                                 onToggleExpandKey(entry.id)
                             }

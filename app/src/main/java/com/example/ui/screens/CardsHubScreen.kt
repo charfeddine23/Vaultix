@@ -771,7 +771,7 @@ fun CardsHubScreen(
     LaunchedEffect(localBackdrop) {
         if (localBackdrop != null) {
             snapshotFlow {
-                listOf(collapseAnim.value, pagerState.currentPage, heroDisplay.balance, cardRevealAnim.value)
+                listOf((collapseAnim.value / 16f).toInt(), pagerState.currentPage, heroDisplay.balance, (cardRevealAnim.value * 20f).toInt())
             }.collect { localBackdrop.invalidateBackdrop() }
         }
     }
@@ -844,8 +844,8 @@ fun CardsHubScreen(
                 .fillMaxWidth()
                 .graphicsLayer {
                     val e = staggeredEntranceFactor(entranceProgress.value, start = 0f, duration = 0.42f)
-                    alpha = 0.35f + 0.65f * e
-                    translationY = (1f - e) * (entranceSlidePx * 0.55f)
+                    alpha = 0.85f + 0.15f * e
+                    translationY = (1f - e) * (entranceSlidePx * 0.4f)
                 }
         ) {
             CardsHubHeroHeader(
@@ -887,7 +887,7 @@ fun CardsHubScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = (currentSheetTopDp - 34.dp).coerceAtLeast(statusBarTopDp + 52.dp))
-                    .zIndex(1f)
+                    .zIndex(1.2f)
                     .graphicsLayer { alpha = peekAlpha },
                 contentAlignment = Alignment.TopCenter
             ) {
@@ -908,9 +908,8 @@ fun CardsHubScreen(
                 .padding(top = currentSheetTopDp)
                 .zIndex(1f)
                 .graphicsLayer {
-                    val e = staggeredEntranceFactor(entranceProgress.value, start = 0.12f, duration = 0.48f)
-                    alpha = 0.72f + 0.28f * e
-                    translationY = (1f - e) * (entranceSlidePx * 1.1f)
+                    val e = staggeredEntranceFactor(entranceProgress.value, start = 0.08f, duration = 0.44f)
+                    translationY = (1f - e) * (entranceSlidePx * 0.7f)
                 },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = palette.sheetBg,

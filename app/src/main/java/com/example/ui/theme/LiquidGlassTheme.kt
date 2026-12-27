@@ -363,8 +363,7 @@ fun LiquidGlassColors.resolveFullBlurDialogColors(
     if (!isHardwareBlurSupported) {
         return opaque
     }
-    // On API 31+, both the underlying Activity root (44dp RenderEffect blur) and the Dialog window
-    // (FLAG_BLUR_BEHIND + backgroundBlurRadius) perform 100% real blur behind this frosted card.
+    // On API 31+, the underlying Activity root blurs via a single hardware RenderEffect blur (38dp).
     // All inner surfaces (glassCard, glassSurface, borders) stay 100% solid opaque for zero bleed-through.
     val frostedCardShell = opaque.dialogBackground.copy(
         alpha = if (isDark) 0.82f else 0.86f

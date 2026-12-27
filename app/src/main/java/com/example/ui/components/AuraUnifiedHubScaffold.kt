@@ -354,7 +354,7 @@ internal fun AuraUnifiedHubScaffold(
         LaunchedEffect(localBackdrop, backdropInvalidationKey) {
             if (localBackdrop != null) {
                 snapshotFlow {
-                    listOf(collapseAnim.value, backdropInvalidationKey)
+                    Pair((collapseAnim.value / 16f).toInt(), backdropInvalidationKey)
                 }.collect {
                     localBackdrop.invalidateBackdrop()
                 }
@@ -404,7 +404,7 @@ internal fun AuraUnifiedHubScaffold(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = (currentSheetTopDp - 34.dp).coerceAtLeast(statusBarTopDp + 52.dp))
-                        .zIndex(1f)
+                        .zIndex(1.2f)
                         .graphicsLayer { alpha = peekAlpha },
                     contentAlignment = Alignment.TopCenter
                 ) {
