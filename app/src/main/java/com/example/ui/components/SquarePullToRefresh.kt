@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.LiquidGlassTheme
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -195,9 +196,10 @@ fun SquareTopAnchoredPullToRefresh(
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y < 0f && pullOffset.value > 0f) {
-                    val consumedY = available.y.coerceAtLeast(-pullOffset.value)
-                    val nextVal = (pullOffset.value + consumedY).coerceAtLeast(0f)
-                    scope.launch { pullOffset.snapTo(nextVal) }
+                    val current = pullOffset.value
+                    val consumedY = available.y.coerceAtLeast(-current)
+                    val nextVal = (current + consumedY).coerceAtLeast(0f)
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { pullOffset.snapTo(nextVal) }
                     return Offset(0f, consumedY)
                 }
                 return Offset.Zero
@@ -213,7 +215,7 @@ fun SquareTopAnchoredPullToRefresh(
                     val progressRatio = (current / maxPullPx).coerceIn(0f, 0.94f)
                     val dragMultiplier = (0.58f * (1f - progressRatio)).coerceAtLeast(0.10f)
                     val nextVal = (current + available.y * dragMultiplier).coerceIn(0f, maxPullPx)
-                    scope.launch { pullOffset.snapTo(nextVal) }
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { pullOffset.snapTo(nextVal) }
                     if (!hasCrossedThreshold && nextVal >= refreshThresholdPx) {
                         hasCrossedThreshold = true
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -225,7 +227,7 @@ fun SquareTopAnchoredPullToRefresh(
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (pullOffset.value > 0f) {
-                    return available
+                    return Velocity(0f, available.y)
                 }
                 return Velocity.Zero
             }

@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.ui.theme.LiquidGlassTheme
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -312,8 +314,11 @@ internal fun AuraUnifiedHubScaffold(
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                     val dy = available.y
                     if (dy < 0f && collapseAnim.value < maxCollapsePx) {
-                        val consumed = (-dy).coerceAtMost(maxCollapsePx - collapseAnim.value)
-                        scope.launch { collapseAnim.snapTo(collapseAnim.value + consumed) }
+                        val current = collapseAnim.value
+                        val consumed = (-dy).coerceAtMost(maxCollapsePx - current)
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            collapseAnim.snapTo((current + consumed).coerceAtMost(maxCollapsePx))
+                        }
                         return Offset(0f, -consumed)
                     }
                     return Offset.Zero
@@ -326,20 +331,36 @@ internal fun AuraUnifiedHubScaffold(
                 ): Offset {
                     val dy = available.y
                     if (dy > 0f && collapseAnim.value > 0f) {
-                        val expand = dy.coerceAtMost(collapseAnim.value)
-                        scope.launch { collapseAnim.snapTo(collapseAnim.value - expand) }
+                        val current = collapseAnim.value
+                        val expand = dy.coerceAtMost(current)
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            collapseAnim.snapTo((current - expand).coerceAtLeast(0f))
+                        }
                         return Offset(0f, expand)
                     }
                     return Offset.Zero
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
-                    if (collapseAnim.value in 1f..(maxCollapsePx - 1f)) {
-                        val target = if (collapseAnim.value > maxCollapsePx * 0.45f) maxCollapsePx else 0f
-                        collapseAnim.animateTo(
-                            targetValue = target,
-                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)
-                        )
+                    val current = collapseAnim.value
+                    if (current in 1f..(maxCollapsePx - 1f)) {
+                        val projected = current - (available.y * 0.14f)
+                        val flingThreshold = with(density) { 420.dp.toPx() }
+                        val target = when {
+                            available.y < -flingThreshold -> maxCollapsePx
+                            available.y > flingThreshold -> 0f
+                            projected >= maxCollapsePx * 0.42f -> maxCollapsePx
+                            else -> 0f
+                        }
+                        val calmInitialVel = (-available.y * 0.45f).coerceIn(-900f, 900f)
+                        scope.launch {
+                            collapseAnim.animateTo(
+                                targetValue = target,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f),
+                                initialVelocity = calmInitialVel
+                            )
+                        }
+                        return Velocity(0f, available.y)
                     }
                     return Velocity.Zero
                 }
@@ -371,6 +392,9 @@ internal fun AuraUnifiedHubScaffold(
         }
         val sheetBottomContentPadding = effectiveOuterPadding.calculateBottomPadding() + 96.dp
 
+        val collapsedPeekTopDp = (collapsedSheetTopDp - 34.dp).coerceAtLeast(statusBarTopDp + 52.dp)
+        val deckMinTopDp = statusBarTopDp + 52.dp
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -394,30 +418,40 @@ internal fun AuraUnifiedHubScaffold(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 topBar()
-                Spacer(modifier = Modifier.height((18f * (1f - collapseFraction)).coerceAtLeast(4f).dp))
+                Spacer(modifier = Modifier.height(18.dp))
                 heroMetric(collapseFraction)
             }
 
-            // 2. Compact Sticky Peeking Strip when Hero is collapsed
+            // 2. Compact Sticky Peeking Strip when Hero is collapsed (GPU-translated)
             if (peekingStrip != null && peekAlpha > 0.02f) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = (currentSheetTopDp - 34.dp).coerceAtLeast(statusBarTopDp + 52.dp))
+                        .padding(top = collapsedPeekTopDp)
                         .zIndex(1.2f)
-                        .graphicsLayer { alpha = peekAlpha },
+                        .graphicsLayer {
+                            alpha = peekAlpha
+                            translationY = with(density) {
+                                ((currentSheetTopDp - 34.dp).coerceAtLeast(collapsedPeekTopDp) - collapsedPeekTopDp).toPx()
+                            }
+                        },
                     contentAlignment = Alignment.TopCenter
                 ) {
                     peekingStrip()
                 }
             }
 
-            // 3. Curved White / Dark-Obsidian Content Sheet
+            // 3. Curved White / Dark-Obsidian Content Sheet (GPU-translated, zero relayout on drag)
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = currentSheetTopDp)
-                    .zIndex(1f),
+                    .padding(top = collapsedSheetTopDp)
+                    .zIndex(1f)
+                    .graphicsLayer {
+                        translationY = with(density) {
+                            (currentSheetTopDp - collapsedSheetTopDp).coerceAtLeast(0.dp).toPx()
+                        }
+                    },
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = palette.sheetBg,
                 shadowElevation = 20.dp
@@ -430,21 +464,22 @@ internal fun AuraUnifiedHubScaffold(
                 }
             }
 
-            // 4. Overlapping Stacked Frosted Hero Deck across curved sheet seam
+            // 4. Overlapping Stacked Frosted Hero Deck across curved sheet seam (GPU-translated)
             if (overlappingDeck != null && cardAlpha > 0.02f) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            top = (deckTopOffsetDp - (with(density) { collapseAnim.value.toDp() } * 0.55f))
-                                .coerceAtLeast(statusBarTopDp + 52.dp)
-                        )
+                        .padding(top = deckMinTopDp)
                         .zIndex(2f)
                         .graphicsLayer {
                             alpha = cardAlpha
                             val s = 1f - collapseFraction * 0.08f
                             scaleX = s
                             scaleY = s
+                            translationY = with(density) {
+                                ((deckTopOffsetDp - (collapseAnim.value.toDp() * 0.55f))
+                                    .coerceAtLeast(deckMinTopDp) - deckMinTopDp).toPx()
+                            }
                         },
                     contentAlignment = Alignment.TopCenter
                 ) {

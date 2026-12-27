@@ -275,31 +275,31 @@ internal fun CcpAccountCard(
                     }
                 }
 
-                // Expanded Structured Utility Rows (single critically damped spring for zero-jank expand/collapse)
+                // Expanded Structured Utility Rows (unified critically damped spring matched to animateItem)
                 AnimatedVisibility(
                     visible = isExpanded,
                     enter = fadeIn(
                         animationSpec = tween(
-                            durationMillis = 200,
+                            durationMillis = 160,
                             easing = FastOutSlowInEasing
                         )
                     ) + expandVertically(
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = 380f,
+                            stiffness = 400f,
                             visibilityThreshold = IntSize.VisibilityThreshold
                         ),
                         expandFrom = Alignment.Top
                     ),
                     exit = fadeOut(
                         animationSpec = tween(
-                            durationMillis = 120,
+                            durationMillis = 110,
                             easing = FastOutSlowInEasing
                         )
                     ) + shrinkVertically(
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = 420f,
+                            stiffness = 400f,
                             visibilityThreshold = IntSize.VisibilityThreshold
                         ),
                         shrinkTowards = Alignment.Top

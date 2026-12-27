@@ -28,6 +28,18 @@ import com.example.R
 import com.example.ui.i18n.APP_NAME
 import com.example.ui.theme.LiquidGlassTheme
 
+private object VaultixBrandLogoCache {
+    @Volatile
+    private var cached: ImageBitmap? = null
+
+    fun get(res: android.content.res.Resources): ImageBitmap {
+        cached?.let { return it }
+        return synchronized(this) {
+            cached ?: ImageBitmap.imageResource(res, R.drawable.vaultix_brand_logo).also { cached = it }
+        }
+    }
+}
+
 /**
  * Luxurious dynamic container for the official Vaultix "VX" brand logo.
  *
@@ -98,9 +110,7 @@ fun VaultixLogoContainer(
         contentAlignment = Alignment.Center
     ) {
         val res = LocalContext.current.resources
-        val logoBitmap = remember(res) {
-            ImageBitmap.imageResource(res, R.drawable.vaultix_brand_logo)
-        }
+        val logoBitmap = remember(res) { VaultixBrandLogoCache.get(res) }
         val logoPainter = remember(logoBitmap) {
             BitmapPainter(logoBitmap, filterQuality = FilterQuality.High)
         }

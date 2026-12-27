@@ -432,7 +432,9 @@
       display: flex;
       flex-direction: column;
       gap: var(--density-gap);
-      animation: stageEnter 0.16s var(--ease-spring) both;
+    }
+    .stage-inner.route-enter {
+      animation: stageEnter 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
     @keyframes stageEnter {
       from { opacity: 0; transform: translateY(4px); }
@@ -623,11 +625,11 @@
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, calc(0.08 * var(--lg-specular, 0.85))),
         var(--shadow-card);
-      backdrop-filter: blur(min(var(--blur-px), 12px)) saturate(130%);
-      -webkit-backdrop-filter: blur(min(var(--blur-px), 12px)) saturate(130%);
-      transition: transform 0.24s var(--ease-spring), border-color 0.22s ease, box-shadow 0.24s ease;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.2s ease;
     }
     body.lg-lab-active .glass-card {
+      backdrop-filter: blur(min(var(--blur-px), 12px)) saturate(130%);
+      -webkit-backdrop-filter: blur(min(var(--blur-px), 12px)) saturate(130%);
       border-color: color-mix(in srgb, var(--primary) calc(28% + var(--lg-dispersion, 0.08) * 100%), var(--border-subtle));
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, calc(0.22 * var(--lg-specular, 0.85))),
@@ -1222,32 +1224,32 @@
       animation: barGrow 0.45s var(--ease-spring) both;
     }
 
-    /* Staggered Home Entrance (mirrors Android CardsHub staggered entrance) */
+    /* Staggered Home Entrance (aligned with Android 160-220ms silk timing) */
     @keyframes hubEnterRise {
-      from { opacity: 0; transform: translateY(16px) scale(0.985); }
+      from { opacity: 0; transform: translateY(10px) scale(0.99); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
     .cards-hub-enter > .hero-card {
-      animation: hubEnterRise 360ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
+      animation: hubEnterRise 220ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
     }
     .cards-hub-enter > .kpi-grid > .kpi-tile {
-      animation: hubEnterRise 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation: hubEnterRise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
-    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(1) { animation-delay: 55ms; }
-    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(2) { animation-delay: 95ms; }
-    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(3) { animation-delay: 135ms; }
-    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(4) { animation-delay: 175ms; }
+    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(1) { animation-delay: 25ms; }
+    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(2) { animation-delay: 50ms; }
+    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(3) { animation-delay: 75ms; }
+    .cards-hub-enter > .kpi-grid > .kpi-tile:nth-child(4) { animation-delay: 100ms; }
     .cards-hub-enter > .row-between {
-      animation: hubEnterRise 340ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+      animation: hubEnterRise 210ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
     }
     .cards-hub-enter > .cards-deck-grid > .card-deck-item {
-      animation: hubEnterRise 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation: hubEnterRise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
-    .cards-hub-enter > .cards-deck-grid > .card-deck-item:nth-child(1) { animation-delay: 175ms; }
-    .cards-hub-enter > .cards-deck-grid > .card-deck-item:nth-child(2) { animation-delay: 220ms; }
-    .cards-hub-enter > .cards-deck-grid > .card-deck-item:nth-child(3) { animation-delay: 265ms; }
+    .cards-hub-enter > .cards-deck-grid > .card-deck-item:nth-child(1) { animation-delay: 80ms; }
+    .cards-hub-enter > .cards-deck-grid > .card-deck-item:nth-child(2) { animation-delay: 105ms; }
+    .cards-hub-enter > .cards-deck-grid > .card-deck-item:nth-child(3) { animation-delay: 130ms; }
     .cards-hub-enter > .glass-card {
-      animation: hubEnterRise 380ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
+      animation: hubEnterRise 220ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
     }
     @media (prefers-reduced-motion: reduce) {
       .cards-hub-enter > *,
@@ -7285,7 +7287,14 @@
         case "settings_developer_console": html = renderSettingsDeveloperConsole(); break;
         default: html = renderCardsHub();
       }
-      host.innerHTML = `<div class="stage-inner">${html}</div>`;
+      const prevRoute = S.__lastRenderedRoute || "";
+      const routeChanged = prevRoute !== S.route;
+      if (!S.__routeScrollCache) S.__routeScrollCache = {};
+      if (prevRoute && routeChanged) {
+        S.__routeScrollCache[prevRoute] = getCurrentStageScrollTop();
+      }
+      S.__lastRenderedRoute = S.route;
+      host.innerHTML = `<div class="stage-inner${routeChanged && prevRoute ? " route-enter" : ""}">${html}</div>`;
 
       if (S.__pendingRestoreScrollTop !== null && S.__pendingRestoreScrollTop !== undefined) {
         const restoreY = S.__pendingRestoreScrollTop;
@@ -7293,6 +7302,15 @@
         if (restoreY > 0) {
           window.scrollTo({ top: restoreY, behavior: "instant" });
           if (host) host.scrollTop = restoreY;
+        }
+      } else if (routeChanged && prevRoute) {
+        const savedY = Number(S.__routeScrollCache[S.route] || 0);
+        if (savedY > 0 && S.route !== "gold_asset_editor") {
+          window.scrollTo({ top: savedY, behavior: "instant" });
+          if (host) host.scrollTop = savedY;
+        } else {
+          window.scrollTo({ top: 0, behavior: "instant" });
+          if (host) host.scrollTop = 0;
         }
       }
 

@@ -266,7 +266,7 @@ internal fun LazyListScope.vaultKeyListItems(
                 modifier = Modifier.animateItem(
                     placementSpec = spring(
                         dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = 380f
+                        stiffness = 400f
                     )
                 )
             ) {

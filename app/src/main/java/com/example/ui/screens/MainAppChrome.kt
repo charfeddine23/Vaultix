@@ -304,10 +304,11 @@ internal fun MainAppRouteTransitionHost(
                         )
                     )
                 } else {
-                    (fadeIn(tween(durationMillis = 150, easing = FastOutSlowInEasing)) +
-                        scaleIn(initialScale = 0.99f, animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)))
+                    val silkEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                    (fadeIn(tween(durationMillis = 160, easing = silkEase)) +
+                        scaleIn(initialScale = 0.988f, animationSpec = tween(durationMillis = 160, easing = silkEase)))
                         .togetherWith(
-                            fadeOut(tween(durationMillis = 85, easing = FastOutSlowInEasing))
+                            fadeOut(tween(durationMillis = 90, easing = FastOutSlowInEasing))
                         )
                 }
             }
@@ -330,7 +331,7 @@ internal fun MainAppRouteTransitionHost(
         }
         CompositionLocalProvider(LocalEdgeFadeOuterPadding provides activeOuterPadding) {
             val routeBody: @Composable () -> Unit = {
-                if (activeRoute in hubRoutes) {
+                if (activeRoute != "gold_asset_editor") {
                     hubSaveableStateHolder.SaveableStateProvider(activeRoute) {
                         content(activeRoute)
                     }

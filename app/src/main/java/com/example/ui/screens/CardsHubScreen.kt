@@ -887,14 +887,20 @@ fun CardsHubScreen(
             )
         }
 
-        // Compact Peeking Card Strip shown only when scrolled/collapsed and synced
+        // Compact Peeking Card Strip shown only when scrolled/collapsed and synced (GPU-translated)
+        val collapsedPeekTopDp = (collapsedSheetTopDp - 34.dp).coerceAtLeast(statusBarTopDp + 52.dp)
         if (peekAlpha > 0.02f && !showSyncLoadingSkeleton) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = (currentSheetTopDp - 34.dp).coerceAtLeast(statusBarTopDp + 52.dp))
+                    .padding(top = collapsedPeekTopDp)
                     .zIndex(1.2f)
-                    .graphicsLayer { alpha = peekAlpha },
+                    .graphicsLayer {
+                        alpha = peekAlpha
+                        translationY = with(density) {
+                            ((currentSheetTopDp - 34.dp).coerceAtLeast(collapsedPeekTopDp) - collapsedPeekTopDp).toPx()
+                        }
+                    },
                 contentAlignment = Alignment.TopCenter
             ) {
                 CompactPeekingCardStrip(
@@ -907,15 +913,18 @@ fun CardsHubScreen(
             }
         }
 
-        // 2. Curved White / Dark-Obsidian Content Sheet
+        // 2. Curved White / Dark-Obsidian Content Sheet (GPU-translated, zero relayout during drag)
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = currentSheetTopDp)
+                .padding(top = collapsedSheetTopDp)
                 .zIndex(1f)
                 .graphicsLayer {
                     val e = staggeredEntranceFactor(entranceProgress.value, start = 0.08f, duration = 0.44f)
-                    translationY = (1f - e) * (entranceSlidePx * 0.7f)
+                    val sheetDragPx = with(density) {
+                        (currentSheetTopDp - collapsedSheetTopDp).coerceAtLeast(0.dp).toPx()
+                    }
+                    translationY = sheetDragPx + (1f - e) * (entranceSlidePx * 0.7f)
                 },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = palette.sheetBg,
