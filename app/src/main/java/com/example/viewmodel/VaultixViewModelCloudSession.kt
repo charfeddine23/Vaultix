@@ -132,9 +132,10 @@ internal fun VaultixViewModel.encodeAvatarFileToBase64(avatarPath: String): Stri
 }
 
 internal fun VaultixViewModel.restoreAvatarFromBase64(context: Context, uid: String, avatarBase64: String): String {
-    if (avatarBase64.isBlank() || uid.isBlank()) return ""
+    val normalized = com.example.cloud.VaultixCloudRepository.normalizeAvatarBase64(avatarBase64)
+    if (normalized.isBlank() || uid.isBlank()) return ""
     return runCatching {
-        val decoded = Base64.decode(avatarBase64, Base64.DEFAULT)
+        val decoded = Base64.decode(normalized, Base64.DEFAULT)
         if (decoded.isEmpty()) return ""
         val targetFile = File(context.applicationContext.filesDir, "session_avatar_${uid}.jpg")
         FileOutputStream(targetFile).use { it.write(decoded) }

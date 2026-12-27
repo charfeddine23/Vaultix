@@ -1960,18 +1960,36 @@
       },
       async encryptCloudSecretsV1(uid, payloadObj) {
         const enc = new TextEncoder();
-        const salt = this.randBytes(16);
-        const iv = this.randBytes(12);
-        const key = await this.deriveCloudUidKey(uid, salt);
-        const aad = enc.encode("VaultixCloudSecretsV1:" + uid);
-        const pt = enc.encode(JSON.stringify(payloadObj));
-        const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, key, pt);
-        return JSON.stringify({
-          vaultixCloudSecretsFormat: "VAULTIX_CLOUD_SECRETS_V1",
-          saltB64: this.b64Encode(salt),
-          ivB64: this.b64Encode(iv),
-          ciphertextB64: this.b64Encode(new Uint8Array(ct))
+        const encryptPayload = async (obj) => {
+          const salt = this.randBytes(16);
+          const iv = this.randBytes(12);
+          const key = await this.deriveCloudUidKey(uid, salt);
+          const aad = enc.encode("VaultixCloudSecretsV1:" + uid);
+          const pt = enc.encode(JSON.stringify(obj));
+          const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, key, pt);
+          return JSON.stringify({
+            vaultixCloudSecretsFormat: "VAULTIX_CLOUD_SECRETS_V1",
+            saltB64: this.b64Encode(salt),
+            ivB64: this.b64Encode(iv),
+            ciphertextB64: this.b64Encode(new Uint8Array(ct))
+          });
+        };
+        const cleanAvatar = normalizeAvatarBase64(payloadObj?.avatarBase64 || "");
+        const withAvatar = await encryptPayload({
+          ...payloadObj,
+          latestSmsBalanceRawSnippet: String(payloadObj?.latestSmsBalanceRawSnippet || "").slice(0, 1000),
+          avatarBase64: cleanAvatar.length <= 260000 ? cleanAvatar : ""
         });
+        if (withAvatar.length <= 940000) return withAvatar;
+        const withoutAvatar = await encryptPayload({
+          ...payloadObj,
+          latestSmsBalanceRawSnippet: String(payloadObj?.latestSmsBalanceRawSnippet || "").slice(0, 1000),
+          avatarBase64: ""
+        });
+        if (withoutAvatar.length > 940000) {
+          throw new Error("Encrypted cloud secrets envelope exceeds Firestore safety limit.");
+        }
+        return withoutAvatar;
       },
       async decryptCloudSecretsV1(uid, envelopeJson) {
         if (!envelopeJson || !uid) return null;
@@ -2156,6 +2174,21 @@
       __lastSeqRecordId = candidate > __lastSeqRecordId ? candidate : (__lastSeqRecordId + 1);
       return __lastSeqRecordId;
     };
+    const normalizeAvatarBase64 = (raw) => {
+      const s = String(raw || "").trim();
+      if (!s) return "";
+      if (s.toLowerCase().startsWith("data:")) {
+        const comma = s.indexOf(",");
+        if (comma >= 0 && comma < s.length - 1) return s.slice(comma + 1).trim();
+      }
+      return s;
+    };
+    const avatarImageSrc = (raw) => {
+      const s = String(raw || "").trim();
+      if (!s) return "";
+      if (s.toLowerCase().startsWith("data:") || s.startsWith("http://") || s.startsWith("https://")) return s;
+      return `data:image/jpeg;base64,${s}`;
+    };
     const docIdForTx = (rawId) => {
       const s = String(rawId || "").trim();
       if (/^\d+$/.test(s)) return `tx_${s}`;
@@ -2169,6 +2202,10 @@
     const cloudSnapshotKey = (uid) => {
       const clean = String(uid || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 128);
       return clean ? `${STORAGE_KEYS.CLOUD_CACHE_PREFIX}${clean}` : null;
+    };
+    const webPendingOpsKey = (uid) => {
+      const clean = String(uid || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 128);
+      return clean ? `vaultix_web_pending_ops_v1_${clean}` : null;
     };
     const clearCloudSnapshotCache = (uid) => {
       const key = cloudSnapshotKey(uid);
@@ -2319,7 +2356,7 @@
         localCommuneName: "",
         language: "en",
         themeMode: "DARK",
-        designStyle: "AURA_FINTECH",
+        designStyle: "LIQUID_GLASS",
         stealthMode: false,
         breathingGlowEnabled: true,
         screenshotProtectionEnabled: false,
@@ -2327,7 +2364,7 @@
         glassIntensity: "BALANCED",
         cornerStyle: "ROUNDED",
         fontStylePreference: "DEFAULT",
-        tabularNumbersEnabled: true,
+        tabularNumbersEnabled: false,
         layoutDensity: "COMFORTABLE",
         reduceMotionEnabled: false,
         powerSavingModeEnabled: false,
@@ -2347,7 +2384,7 @@
         squareMarketSnapshotJson: "",
         squareLastPriceSyncMillis: 0,
         squareDailyBaselineJson: "",
-        squarePinnedIdsJson: JSON.stringify(["GOLD_24K", "GOLD_18K", "EUR", "USD"]),
+        squarePinnedIdsJson: JSON.stringify(["XAU_SPOT", "XAU_24K", "XAU_18K", "EUR", "USD"]),
         squareSyncIntervalMinutes: 60,
         squareEnabledSourceIdsJson: JSON.stringify(SQUARE_SOURCES.map((s) => s.id))
       };
@@ -2418,7 +2455,7 @@
       binanceHoldings: [],
       binancePrices: {},
       squareSnapshot: null,
-      squarePinnedIds: ["GOLD_24K", "GOLD_18K", "EUR", "USD"],
+      squarePinnedIds: ["XAU_SPOT", "XAU_24K", "XAU_18K", "EUR", "USD"],
       squareEnabledSourceIds: SQUARE_SOURCES.map((s) => s.id),
       pendingSms: [],
       smsBalanceHistory: [],
@@ -2460,6 +2497,9 @@
       lastSmsTestResult: null,
       smsTestInput: "",
       pendingCloudSecretsEnvelope: null,
+      lastCloudSecretsEnvelopeJson: null,
+      vaultixStateLoaded: false,
+      pendingWebOps: null,
       pendingImportText: null,
       confirmAction: null,
       // Drawer settings + SMS log + Developer Console state
@@ -2698,7 +2738,7 @@
       }
       S.binancePrices = bMap;
       S.squareSnapshot = safeJsonParse(S.assets.squareMarketSnapshotJson, null);
-      S.squarePinnedIds = safeJsonParse(S.assets.squarePinnedIdsJson, ["GOLD_24K", "GOLD_18K", "EUR", "USD"]);
+      S.squarePinnedIds = safeJsonParse(S.assets.squarePinnedIdsJson, ["XAU_SPOT", "XAU_24K", "XAU_18K", "EUR", "USD"]);
       S.squareEnabledSourceIds = safeJsonParse(S.assets.squareEnabledSourceIdsJson, SQUARE_SOURCES.map((s) => s.id));
       S.pendingSms = safeJsonParse(S.smsSync.pendingSmsSuggestionsJson, []);
       S.processedSmsKeys = safeJsonParse(S.smsSync.processedSmsKeysJson, []);
@@ -3294,7 +3334,7 @@
         localCommuneName: String(p.localCommuneName || "").slice(0, 100),
         language: p.language === "ar" ? "ar" : "en",
         themeMode: ["DARK", "LIGHT", "SYSTEM"].includes(p.themeMode) ? p.themeMode : "DARK",
-        designStyle: String(p.designStyle || "AURA_FINTECH").slice(0, 64),
+        designStyle: String(p.designStyle || "LIQUID_GLASS").slice(0, 64),
         stealthMode: Boolean(p.stealthMode),
         breathingGlowEnabled: Boolean(p.breathingGlowEnabled),
         screenshotProtectionEnabled: Boolean(p.screenshotProtectionEnabled),
@@ -3323,57 +3363,163 @@
       };
     }
 
-    async function writeWithMeta(ref, payload) {
+    function emptyWebPendingOps() {
+      return {
+        primary: false,
+        assets: false,
+        smsSync: false,
+        secrets: false,
+        vaultixState: false,
+        vaultixStateUpdatePin: false,
+        txUpserts: {},
+        txDeletes: {},
+        debtUpserts: {},
+        debtDeletes: {}
+      };
+    }
+
+    function ensureWebPendingOps(uid = S.user?.uid) {
+      if (!uid || S.isGuest) return emptyWebPendingOps();
+      if (S.pendingWebOps && S.pendingWebOpsUid === uid) return S.pendingWebOps;
+      const key = webPendingOpsKey(uid);
+      let loaded = null;
+      try {
+        if (key) loaded = JSON.parse(localStorage.getItem(key) || "null");
+      } catch {}
+      const normalized = { ...emptyWebPendingOps(), ...(loaded && typeof loaded === "object" ? loaded : {}) };
+      normalized.txUpserts = normalized.txUpserts && typeof normalized.txUpserts === "object" ? normalized.txUpserts : {};
+      normalized.txDeletes = normalized.txDeletes && typeof normalized.txDeletes === "object" ? normalized.txDeletes : {};
+      normalized.debtUpserts = normalized.debtUpserts && typeof normalized.debtUpserts === "object" ? normalized.debtUpserts : {};
+      normalized.debtDeletes = normalized.debtDeletes && typeof normalized.debtDeletes === "object" ? normalized.debtDeletes : {};
+      S.pendingWebOps = normalized;
+      S.pendingWebOpsUid = uid;
+      return normalized;
+    }
+
+    function persistWebPendingOps(uid = S.user?.uid) {
+      const key = webPendingOpsKey(uid);
+      if (!key || !S.pendingWebOps) return;
+      const ops = S.pendingWebOps;
+      const hasAny = ops.primary || ops.assets || ops.smsSync || ops.secrets || ops.vaultixState ||
+        Object.keys(ops.txUpserts).length > 0 || Object.keys(ops.txDeletes).length > 0 ||
+        Object.keys(ops.debtUpserts).length > 0 || Object.keys(ops.debtDeletes).length > 0;
+      try {
+        if (hasAny) localStorage.setItem(key, JSON.stringify(ops));
+        else localStorage.removeItem(key);
+      } catch {}
+    }
+
+    function hasAnyWebPendingOps(uid = S.user?.uid) {
+      if (!uid || S.isGuest) return false;
+      const ops = ensureWebPendingOps(uid);
+      return Boolean(ops.primary || ops.assets || ops.smsSync || ops.secrets || ops.vaultixState ||
+        Object.keys(ops.txUpserts).length > 0 || Object.keys(ops.txDeletes).length > 0 ||
+        Object.keys(ops.debtUpserts).length > 0 || Object.keys(ops.debtDeletes).length > 0);
+    }
+
+    async function writeWithMeta(ref, payload, { uid = S.user?.uid } = {}) {
       const snap = await getDoc(ref);
       const serverTs = serverTimestamp();
-      const createdAt = (snap.exists() && snap.data().createdAt) ? snap.data().createdAt : serverTs;
-      const body = { ...payload, createdAt, updatedAt: serverTs };
-      await setDoc(ref, body);
+      if (snap.exists()) {
+        const existing = snap.data() || {};
+        const patch = { ...payload, updatedAt: serverTs };
+        if (!existing.userId && uid) patch.userId = uid;
+        if (!existing.createdAt) patch.createdAt = serverTs;
+        // Use partial updateDoc so concurrent edits from Android are preserved and immutable createdAt is never clobbered.
+        await updateDoc(ref, patch);
+      } else {
+        const createBody = { ...payload, createdAt: serverTs, updatedAt: serverTs };
+        if (uid && !createBody.userId) createBody.userId = uid;
+        await setDoc(ref, createBody);
+      }
       S.lastSyncMillis = Date.now();
       S.syncStatus = "Synced";
     }
 
-    async function pushPrimarySettings() {
+    let __flushingWebOps = false;
+    async function flushWebPendingOps() {
+      if (__flushingWebOps || !S.user || !S.fbDb || S.isGuest) return;
+      const uid = S.user.uid;
+      if (!hasAnyWebPendingOps(uid)) return;
+      __flushingWebOps = true;
+      try {
+        const ops = ensureWebPendingOps(uid);
+        if (ops.primary) await pushPrimarySettings({ skipVaultixState: true, fromFlush: true });
+        if (ops.assets) await pushAssetsSettings({ fromFlush: true });
+        if (ops.smsSync) await pushSmsSyncSettings({ fromFlush: true });
+        if (ops.secrets) await pushCloudSecrets({ skipVaultixState: true, fromFlush: true });
+        for (const [id, tx] of Object.entries({ ...ops.txUpserts })) {
+          await pushTransactionDoc(tx, { fromFlush: true });
+        }
+        for (const id of Object.keys({ ...ops.txDeletes })) {
+          await deleteTransactionDoc(id, { fromFlush: true });
+        }
+        for (const [id, d] of Object.entries({ ...ops.debtUpserts })) {
+          await pushDebtDoc(d, { fromFlush: true });
+        }
+        for (const id of Object.keys({ ...ops.debtDeletes })) {
+          await deleteDebtDoc(id, { fromFlush: true });
+        }
+        if (ops.vaultixState) {
+          await pushVaultixState({ updatePin: Boolean(ops.vaultixStateUpdatePin), fromFlush: true });
+        }
+      } finally {
+        __flushingWebOps = false;
+      }
+    }
+
+    async function pushPrimarySettings({ skipVaultixState = false, fromFlush = false } = {}) {
       saveLocalSnapshot();
       if (!S.user || !S.fbDb || S.isGuest) return;
+      const uid = S.user.uid;
+      const ops = ensureWebPendingOps(uid);
       try {
         S.syncStatus = "Syncing";
-        const ref = doc(S.fbDb, "users", S.user.uid, "vault_settings", "primary");
-        await writeWithMeta(ref, sanitizePrimaryForFirestore(S.user.uid));
-        const uRef = doc(S.fbDb, "users", S.user.uid);
-        await writeWithMeta(uRef, {
-          userId: S.user.uid,
+        const ref = doc(S.fbDb, "users", uid, "vault_settings", "primary");
+        await writeWithMeta(ref, sanitizePrimaryForFirestore(uid), { uid });
+        const uRef = doc(S.fbDb, "users", uid);
+        const profilePayload = {
+          userId: uid,
           firstName: String(S.primary.firstName || "").slice(0, 80),
           lastName: String(S.primary.lastName || "").slice(0, 80),
           displayName: String(S.user.displayName || `${S.primary.firstName} ${S.primary.lastName}`.trim() || "Vaultix User").slice(0, 120),
-          email: String(S.user.email || "").slice(0, 254),
-          photoUrl: String(S.user.photoURL || "").slice(0, 500),
           localUsername: String(S.primary.localUsername || "").slice(0, 80),
           localWilayaCode: String(S.primary.localWilayaCode || "").slice(0, 10),
           localWilayaName: String(S.primary.localWilayaName || "").slice(0, 100),
           localCommuneName: String(S.primary.localCommuneName || "").slice(0, 100),
           language: S.primary.language === "ar" ? "ar" : "en",
-          themeMode: S.primary.themeMode,
-          designStyle: S.primary.designStyle,
+          themeMode: ["DARK", "LIGHT", "SYSTEM"].includes(S.primary.themeMode) ? S.primary.themeMode : "DARK",
+          designStyle: String(S.primary.designStyle || "LIQUID_GLASS").slice(0, 64),
           lastSyncedAt: serverTimestamp()
-        });
-        await pushVaultixState();
+        };
+        const cleanEmail = String(S.user.email || "").trim().slice(0, 254);
+        const cleanPhoto = String(S.user.photoURL || "").trim().slice(0, 500);
+        if (cleanEmail) profilePayload.email = cleanEmail;
+        if (cleanPhoto) profilePayload.photoUrl = cleanPhoto;
+        await writeWithMeta(uRef, profilePayload, { uid });
+        ops.primary = false;
+        persistWebPendingOps(uid);
+        if (!skipVaultixState && !fromFlush) await pushVaultixState();
       } catch (e) {
         console.warn("pushPrimarySettings error:", e);
+        ops.primary = true;
+        persistWebPendingOps(uid);
         S.syncStatus = "Error";
       }
       renderTopbarStatus();
     }
 
-    async function pushAssetsSettings() {
+    async function pushAssetsSettings({ fromFlush = false } = {}) {
       saveLocalSnapshot();
       if (!S.user || !S.fbDb || S.isGuest) return;
+      const uid = S.user.uid;
+      const ops = ensureWebPendingOps(uid);
       try {
         S.syncStatus = "Syncing";
         const a = S.assets;
-        const ref = doc(S.fbDb, "users", S.user.uid, "vault_settings", "assets");
+        const ref = doc(S.fbDb, "users", uid, "vault_settings", "assets");
         await writeWithMeta(ref, {
-          userId: S.user.uid,
+          userId: uid,
           goldAssetHoldingsJson: String(a.goldAssetHoldingsJson || "[]").slice(0, 99000),
           binanceHoldingsJson: String(a.binanceHoldingsJson || "[]").slice(0, 99000),
           binancePricesJson: String(a.binancePricesJson || "[]").slice(0, 99000),
@@ -3384,23 +3530,29 @@
           squarePinnedIdsJson: String(a.squarePinnedIdsJson || "[]").slice(0, 4900),
           squareSyncIntervalMinutes: clamp(Math.round(Number(a.squareSyncIntervalMinutes ?? 60)), 0, 1440),
           squareEnabledSourceIdsJson: String(a.squareEnabledSourceIdsJson || "[]").slice(0, 4900)
-        });
+        }, { uid });
+        ops.assets = false;
+        persistWebPendingOps(uid);
       } catch (e) {
         console.warn("pushAssetsSettings error:", e);
+        ops.assets = true;
+        persistWebPendingOps(uid);
         S.syncStatus = "Error";
       }
       renderTopbarStatus();
     }
 
-    async function pushSmsSyncSettings() {
+    async function pushSmsSyncSettings({ fromFlush = false } = {}) {
       saveLocalSnapshot();
       if (!S.user || !S.fbDb || S.isGuest) return;
+      const uid = S.user.uid;
+      const ops = ensureWebPendingOps(uid);
       try {
         S.syncStatus = "Syncing";
         const m = S.smsSync;
-        const ref = doc(S.fbDb, "users", S.user.uid, "vault_settings", "sms_sync");
+        const ref = doc(S.fbDb, "users", uid, "vault_settings", "sms_sync");
         await writeWithMeta(ref, {
-          userId: S.user.uid,
+          userId: uid,
           baridiMobSmsSyncEnabled: Boolean(m.baridiMobSmsSyncEnabled),
           pendingSmsSuggestionsJson: String(m.pendingSmsSuggestionsJson || "[]").slice(0, 179000),
           processedSmsKeysJson: normalizeProcessedSmsKeys(safeJsonParse(m.processedSmsKeysJson, [])).json,
@@ -3416,43 +3568,57 @@
           dismissedFailedSmsIdsJson: String(m.dismissedFailedSmsIdsJson || "[]").slice(0, 49000),
           autoAddTaxesEnabled: Boolean(m.autoAddTaxesEnabled),
           autoAddTaxesBaselineMillis: Math.max(0, Math.round(Number(m.autoAddTaxesBaselineMillis || 0)))
-        });
+        }, { uid });
+        ops.smsSync = false;
+        persistWebPendingOps(uid);
       } catch (e) {
         console.warn("pushSmsSyncSettings error:", e);
+        ops.smsSync = true;
+        persistWebPendingOps(uid);
         S.syncStatus = "Error";
       }
       renderTopbarStatus();
     }
 
-    async function pushCloudSecrets() {
+    async function pushCloudSecrets({ skipVaultixState = false, fromFlush = false } = {}) {
       saveLocalSnapshot();
       if (!S.user || !S.fbDb || S.isGuest) return;
+      const uid = S.user.uid;
+      const ops = ensureWebPendingOps(uid);
       try {
         S.syncStatus = "Syncing";
-        const envJson = await vaultCrypto.encryptCloudSecretsV1(S.user.uid, S.secrets);
-        const ref = doc(S.fbDb, "users", S.user.uid, "vault_settings", "secrets");
+        const payload = { ...S.secrets, avatarBase64: normalizeAvatarBase64(S.secrets.avatarBase64 || "") };
+        const envJson = await vaultCrypto.encryptCloudSecretsV1(uid, payload);
+        S.lastCloudSecretsEnvelopeJson = envJson;
+        const ref = doc(S.fbDb, "users", uid, "vault_settings", "secrets");
         await writeWithMeta(ref, {
-          userId: S.user.uid,
+          userId: uid,
           format: "VAULTIX_CLOUD_SECRETS_V1",
           envelopeJson: envJson
-        });
-        await pushVaultixState();
+        }, { uid });
+        ops.secrets = false;
+        persistWebPendingOps(uid);
+        if (!skipVaultixState && !fromFlush) await pushVaultixState();
       } catch (e) {
         console.warn("pushCloudSecrets error:", e);
+        ops.secrets = true;
+        persistWebPendingOps(uid);
         S.syncStatus = "Error";
       }
       renderTopbarStatus();
     }
 
-    async function pushTransactionDoc(tx) {
+    async function pushTransactionDoc(tx, { fromFlush = false } = {}) {
       saveLocalSnapshot();
       if (!S.user || !S.fbDb || S.isGuest) return;
+      const uid = S.user.uid;
+      const cleanId = docIdForTx(tx.id);
+      const ops = ensureWebPendingOps(uid);
       try {
         S.syncStatus = "Syncing";
-        const cleanId = docIdForTx(tx.id);
-        const ref = doc(S.fbDb, "users", S.user.uid, "transactions", cleanId);
+        const ref = doc(S.fbDb, "users", uid, "transactions", cleanId);
         const txPayload = {
-          userId: S.user.uid,
+          userId: uid,
           type: tx.type === "INCOME" ? "INCOME" : "EXPENSE",
           amount: Math.max(0, Number(tx.amount || 0)),
           category: String(tx.category || "other").slice(0, 64),
@@ -3464,34 +3630,50 @@
         };
         const cleanSmsId = String(tx.sourceSmsId || "").trim().slice(0, 128);
         if (cleanSmsId) txPayload.sourceSmsId = cleanSmsId;
-        await writeWithMeta(ref, txPayload);
+        await writeWithMeta(ref, txPayload, { uid });
+        delete ops.txUpserts[cleanId];
+        delete ops.txDeletes[cleanId];
+        persistWebPendingOps(uid);
       } catch (e) {
         console.warn("pushTransactionDoc error:", e);
+        ops.txUpserts[cleanId] = { ...tx, id: cleanId };
+        delete ops.txDeletes[cleanId];
+        persistWebPendingOps(uid);
         S.syncStatus = "Error";
       }
       renderTopbarStatus();
     }
 
-    async function deleteTransactionDoc(txId) {
+    async function deleteTransactionDoc(txId, { fromFlush = false } = {}) {
       saveLocalSnapshot();
       if (!S.user || !S.fbDb || S.isGuest) return;
+      const uid = S.user.uid;
+      const cleanId = docIdForTx(txId);
+      const ops = ensureWebPendingOps(uid);
       try {
-        const cleanId = docIdForTx(txId);
-        await deleteDoc(doc(S.fbDb, "users", S.user.uid, "transactions", cleanId));
+        await deleteDoc(doc(S.fbDb, "users", uid, "transactions", cleanId));
+        delete ops.txDeletes[cleanId];
+        delete ops.txUpserts[cleanId];
+        persistWebPendingOps(uid);
       } catch (e) {
         console.warn("deleteTransactionDoc error:", e);
+        ops.txDeletes[cleanId] = true;
+        delete ops.txUpserts[cleanId];
+        persistWebPendingOps(uid);
       }
     }
 
-    async function pushDebtDoc(d) {
+    async function pushDebtDoc(d, { fromFlush = false } = {}) {
       saveLocalSnapshot();
       if (!S.user || !S.fbDb || S.isGuest) return;
+      const uid = S.user.uid;
+      const cleanId = docIdForDebt(d.id);
+      const ops = ensureWebPendingOps(uid);
       try {
         S.syncStatus = "Syncing";
-        const cleanId = docIdForDebt(d.id);
-        const ref = doc(S.fbDb, "users", S.user.uid, "debts", cleanId);
+        const ref = doc(S.fbDb, "users", uid, "debts", cleanId);
         const payload = {
-          userId: S.user.uid,
+          userId: uid,
           type: d.type === "OWED_TO_ME" ? "OWED_TO_ME" : "OWED_BY_ME",
           personName: String(d.personName || "Person").slice(0, 120),
           amount: Math.max(0, Number(d.amount || 0)),
@@ -3507,37 +3689,62 @@
           lastInstallmentCreditedMonth: String(d.lastInstallmentCreditedMonth || "").slice(0, 20)
         };
         if (d.paid && d.paidDateMillis) payload.paidDateMillis = Math.round(Number(d.paidDateMillis));
-        await writeWithMeta(ref, payload);
+        await writeWithMeta(ref, payload, { uid });
+        delete ops.debtUpserts[cleanId];
+        delete ops.debtDeletes[cleanId];
+        persistWebPendingOps(uid);
       } catch (e) {
         console.warn("pushDebtDoc error:", e);
+        ops.debtUpserts[cleanId] = { ...d, id: cleanId };
+        delete ops.debtDeletes[cleanId];
+        persistWebPendingOps(uid);
         S.syncStatus = "Error";
       }
       renderTopbarStatus();
     }
 
-    async function deleteDebtDoc(debtId) {
+    async function deleteDebtDoc(debtId, { fromFlush = false } = {}) {
       saveLocalSnapshot();
       if (!S.user || !S.fbDb || S.isGuest) return;
+      const uid = S.user.uid;
+      const cleanId = docIdForDebt(debtId);
+      const ops = ensureWebPendingOps(uid);
       try {
-        const cleanId = docIdForDebt(debtId);
-        await deleteDoc(doc(S.fbDb, "users", S.user.uid, "debts", cleanId));
+        await deleteDoc(doc(S.fbDb, "users", uid, "debts", cleanId));
+        delete ops.debtDeletes[cleanId];
+        delete ops.debtUpserts[cleanId];
+        persistWebPendingOps(uid);
       } catch (e) {
         console.warn("deleteDebtDoc error:", e);
+        ops.debtDeletes[cleanId] = true;
+        delete ops.debtUpserts[cleanId];
+        persistWebPendingOps(uid);
       }
     }
 
-    async function pushVaultixState() {
+    async function pushVaultixState({ updatePin = false, fromFlush = false } = {}) {
       if (!S.user || !S.fbDb || S.isGuest) return;
+      const uid = S.user.uid;
+      const ops = ensureWebPendingOps(uid);
       try {
-        const ref = doc(S.fbDb, "users", S.user.uid, "vaultix", "state");
+        const ref = doc(S.fbDb, "users", uid, "vaultix", "state");
+        const snap = await getDoc(ref);
+        if (!snap.exists() && !updatePin && !S.vaultixStateLoaded) {
+          return;
+        }
         const c1Num = String(S.secrets.classicCardNumber || "").replace(/\D/g, "");
         const c2Num = String(S.secrets.visaCardNumber || "").replace(/\D/g, "");
         const rawProv = String(S.primary.visaCardProvider || "DEFAULT").toUpperCase();
         const p2 = ["REDOTPAY", "BYBIT", "BINANCE"].includes(rawProv) ? rawProv : "VISA";
-        await writeWithMeta(ref, {
-          userId: S.user.uid,
+        const smsBalAmt = Number(S.smsSync?.latestSmsBalanceAmount ?? -1);
+        const smsBalUpdated = Number(S.smsSync?.latestSmsBalanceUpdatedAt || 0);
+        const resolvedBaseBal = Number.isFinite(smsBalAmt) && (smsBalUpdated > 0 || smsBalAmt >= 0)
+          ? Math.max(0, smsBalAmt)
+          : Math.max(0, Number(S.baseBalance || 0));
+        const body = {
+          userId: uid,
           schemaVersion: 1,
-          baseBalance: Math.max(0, Number(S.baseBalance || 0)),
+          baseBalance: resolvedBaseBal,
           selectedCard: normalizeCardSlot(S.activeCardSlot) === "CLASSIC" ? "EDAHABIA" : "GLOBAL",
           card1: {
             label: String(S.primary.classicCardBankStyle || "Edahabia").slice(0, 60),
@@ -3554,13 +3761,22 @@
           },
           transactions: S.transactions.slice(0, 50).map((t) => ({ id: t.id, type: t.type, amount: t.amount, title: t.title, category: t.category, dateMillis: t.dateMillis })),
           vaultSummary: { keysCount: S.vaultKeys.length, ccpsCount: S.ccpAccounts.length },
-          encryptedSecretsEnvelope: S.webPinEnvelope || null,
           themeMode: resolveEffectiveDark() ? "DARK" : "LIGHT",
           uiLang: S.primary.language === "ar" ? "ar" : "en",
           stealthMode: Boolean(S.primary.stealthMode)
-        });
+        };
+        if (updatePin || !snap.exists()) {
+          body.encryptedSecretsEnvelope = S.webPinEnvelope || null;
+        }
+        await writeWithMeta(ref, body, { uid });
+        ops.vaultixState = false;
+        ops.vaultixStateUpdatePin = false;
+        persistWebPendingOps(uid);
       } catch (e) {
         console.warn("pushVaultixState skip:", e.message);
+        ops.vaultixState = true;
+        if (updatePin) ops.vaultixStateUpdatePin = true;
+        persistWebPendingOps(uid);
       }
     }
 
@@ -3588,6 +3804,10 @@
       S.pinUnlocked = true;
       S.sessionPin = null;
       S.pendingCloudSecretsEnvelope = null;
+      S.lastCloudSecretsEnvelopeJson = null;
+      S.vaultixStateLoaded = false;
+      S.pendingWebOps = null;
+      S.pendingWebOpsUid = null;
       S.pendingImportText = null;
       S.confirmAction = null;
       S.revealedCardSecrets = {};
@@ -3889,22 +4109,28 @@
 
       // 1. vault_settings/primary
       S.unsubs.push(onSnapshot(doc(S.fbDb, "users", uid, "vault_settings", "primary"), (snap) => {
+        if (!isActiveSession()) return;
+        const ops = ensureWebPendingOps(uid);
         if (snap.exists()) {
           S.hasCloudPrimaryDoc = true;
-          S.primary = { ...defaultPrimarySettings(), ...snap.data(), userId: uid };
-          if (S.primary.goldAssetHoldingsJson && (!S.assets.goldAssetHoldingsJson || S.assets.goldAssetHoldingsJson === "[]")) {
-            S.assets.goldAssetHoldingsJson = S.primary.goldAssetHoldingsJson;
+          if (!ops.primary) {
+            S.primary = { ...defaultPrimarySettings(), ...snap.data(), userId: uid };
+            if (S.primary.goldAssetHoldingsJson && (!S.assets.goldAssetHoldingsJson || S.assets.goldAssetHoldingsJson === "[]")) {
+              S.assets.goldAssetHoldingsJson = S.primary.goldAssetHoldingsJson;
+            }
+            if (S.primary.binanceHoldingsJson && (!S.assets.binanceHoldingsJson || S.assets.binanceHoldingsJson === "[]")) {
+              S.assets.binanceHoldingsJson = S.primary.binanceHoldingsJson;
+            }
+            rebuildParsedCaches();
+            applyTheme();
+            S.syncStatus = "Synced";
+            S.lastSyncMillis = Date.now();
+            saveLocalSnapshot();
+            runAutoSalaryCheck();
+            render();
+          } else {
+            flushWebPendingOps();
           }
-          if (S.primary.binanceHoldingsJson && (!S.assets.binanceHoldingsJson || S.assets.binanceHoldingsJson === "[]")) {
-            S.assets.binanceHoldingsJson = S.primary.binanceHoldingsJson;
-          }
-          rebuildParsedCaches();
-          applyTheme();
-          S.syncStatus = "Synced";
-          S.lastSyncMillis = Date.now();
-          saveLocalSnapshot();
-          runAutoSalaryCheck();
-          render();
         } else {
           // Initialize cloud primary from local if Android hasn't created it yet
           pushPrimarySettings();
@@ -3913,21 +4139,32 @@
 
       // 2. vault_settings/assets
       S.unsubs.push(onSnapshot(doc(S.fbDb, "users", uid, "vault_settings", "assets"), (snap) => {
+        if (!isActiveSession()) return;
+        const ops = ensureWebPendingOps(uid);
         if (snap.exists()) {
-          S.assets = { ...defaultAssetsSettings(), ...snap.data() };
-          rebuildParsedCaches();
-          S.syncStatus = "Synced";
-          S.lastSyncMillis = Date.now();
-          saveLocalSnapshot();
-          scheduleSquareAutoRefresh();
-          render();
+          if (!ops.assets) {
+            S.assets = { ...defaultAssetsSettings(), ...snap.data() };
+            rebuildParsedCaches();
+            S.syncStatus = "Synced";
+            S.lastSyncMillis = Date.now();
+            saveLocalSnapshot();
+            scheduleSquareAutoRefresh();
+            render();
+          } else {
+            flushWebPendingOps();
+          }
         }
       }, errCb("assets")));
 
       // 3. vault_settings/sms_sync
       S.unsubs.push(onSnapshot(doc(S.fbDb, "users", uid, "vault_settings", "sms_sync"), (snap) => {
         if (!isActiveSession()) return;
+        const ops = ensureWebPendingOps(uid);
         if (snap.exists()) {
+          if (ops.smsSync) {
+            flushWebPendingOps();
+            return;
+          }
           const prevSmsSync = S.smsSync || defaultSmsSyncSettings();
           const incoming = snap.data();
           const mergedSmsSync = { ...defaultSmsSyncSettings(), ...incoming };
@@ -3958,9 +4195,16 @@
       // 4. vault_settings/secrets (VAULTIX_CLOUD_SECRETS_V1)
       S.unsubs.push(onSnapshot(doc(S.fbDb, "users", uid, "vault_settings", "secrets"), async (snap) => {
         if (!isActiveSession()) return;
+        const ops = ensureWebPendingOps(uid);
         const mySeq = ++secretsSeq;
         if (snap.exists() && snap.data().envelopeJson) {
           const envJson = snap.data().envelopeJson;
+          // Always retain latest encrypted envelope so if vaultix/state locks the UI right after this snapshot, PIN unlock still has the payload.
+          S.lastCloudSecretsEnvelopeJson = envJson;
+          if (ops.secrets) {
+            flushWebPendingOps();
+            return;
+          }
           if (S.webPinEnvelope && !S.pinUnlocked) {
             S.pendingCloudSecretsEnvelope = envJson;
             return;
@@ -3981,23 +4225,39 @@
         }
       }, errCb("secrets")));
 
-      // 5. transactions collection (full set kept for exact balance math; debounced persist/render)
+      // 5. transactions collection (full set kept for exact balance math; preserves pending offline upserts/deletes)
       S.unsubs.push(onSnapshot(collection(S.fbDb, "users", uid, "transactions"), (qs) => {
         if (!isActiveSession()) return;
-        const list = [];
-        qs.forEach((d) => list.push({ id: d.id, ...d.data() }));
+        const ops = ensureWebPendingOps(uid);
+        const byId = new Map();
+        qs.forEach((d) => {
+          if (!ops.txDeletes[d.id]) byId.set(d.id, { id: d.id, ...d.data() });
+        });
+        for (const [id, pendingTx] of Object.entries(ops.txUpserts)) {
+          if (!ops.txDeletes[id]) byId.set(id, { ...pendingTx, id });
+        }
+        const list = [...byId.values()];
         list.sort((a, b) => Number(b.dateMillis || 0) - Number(a.dateMillis || 0));
         S.transactions = list;
+        if (Object.keys(ops.txUpserts).length || Object.keys(ops.txDeletes).length) flushWebPendingOps();
         scheduleListFlush();
       }, errCb("transactions")));
 
-      // 6. debts collection (full set kept for exact liability math; debounced persist/render)
+      // 6. debts collection (full set kept for exact liability math; preserves pending offline upserts/deletes)
       S.unsubs.push(onSnapshot(collection(S.fbDb, "users", uid, "debts"), (qs) => {
         if (!isActiveSession()) return;
-        const list = [];
-        qs.forEach((d) => list.push({ id: d.id, ...d.data() }));
+        const ops = ensureWebPendingOps(uid);
+        const byId = new Map();
+        qs.forEach((d) => {
+          if (!ops.debtDeletes[d.id]) byId.set(d.id, { id: d.id, ...d.data() });
+        });
+        for (const [id, pendingDebt] of Object.entries(ops.debtUpserts)) {
+          if (!ops.debtDeletes[id]) byId.set(id, { ...pendingDebt, id });
+        }
+        const list = [...byId.values()];
         list.sort((a, b) => Number(a.dueDateMillis || 0) - Number(b.dueDateMillis || 0));
         S.debts = list;
+        if (Object.keys(ops.debtUpserts).length || Object.keys(ops.debtDeletes).length) flushWebPendingOps();
         scheduleListFlush();
       }, errCb("debts")));
 
@@ -4038,6 +4298,8 @@
 
       // 8. vaultix/state live listener for Web PIN envelope parity
       S.unsubs.push(onSnapshot(doc(S.fbDb, "users", uid, "vaultix", "state"), (wsSnap) => {
+        if (!isActiveSession()) return;
+        S.vaultixStateLoaded = true;
         if (!wsSnap.exists()) return;
         const remoteEnv = wsSnap.data().encryptedSecretsEnvelope || null;
         if (!remoteEnv) {
@@ -4057,6 +4319,9 @@
         if (!sameEnv || !S.sessionPin) {
           S.pinUnlocked = false;
           S.sessionPin = null;
+          if (!S.pendingCloudSecretsEnvelope && S.lastCloudSecretsEnvelopeJson) {
+            S.pendingCloudSecretsEnvelope = S.lastCloudSecretsEnvelopeJson;
+          }
           S.secrets = defaultSecrets();
           S.revealedCardSecrets = {};
           S.revealedKeyIds = {};
@@ -4064,6 +4329,9 @@
           renderGates();
         }
       }, errCb("vaultix_state")));
+
+      // Flush any locally queued offline operations on session start
+      flushWebPendingOps();
     }
 
     let __autoSalaryRunning = false;
@@ -4117,7 +4385,14 @@
         const amt = Number(t.taxAmount || 0);
         const detMs = Number(t.detectedAtMillis || 0);
         const taxId = `tax_${t.id || detMs}`;
-        return amt > 0 && detMs >= baseMs && !S.transactions.some((x) => x.id === taxId);
+        const alreadyLogged = S.transactions.some((x) => {
+          if (x.id === taxId) return true;
+          if (t.id && x.sourceSmsId && String(x.sourceSmsId) === String(t.id)) return true;
+          return x.category === "taxes_fees" &&
+            Math.abs(Number(x.amount || 0) - amt) < 0.01 &&
+            Math.abs(Number(x.dateMillis || 0) - detMs) < 60000;
+        });
+        return amt > 0 && detMs >= baseMs && !alreadyLogged;
       });
       if (!pending.length) return;
       __autoTaxRunning = true;
@@ -4133,7 +4408,8 @@
             note: tr(t.explanationEn || "", t.explanationAr || ""),
             dateMillis: detMs,
             salaryCredit: false,
-            paidFromSavings: false
+            paidFromSavings: false,
+            sourceSmsId: String(t.id || "").trim().slice(0, 128)
           };
           S.transactions.unshift(tx);
           await pushTransactionDoc(tx);
@@ -5082,7 +5358,7 @@
       const fullName = `${S.primary.firstName || ""} ${S.primary.lastName || ""}`.trim() || S.user?.displayName || tr("Vaultix Member", "مستخدم Vaultix");
       const sub = S.primary.localUsername ? `@${S.primary.localUsername}` : (S.user?.email || tr("Local Guest Vault", "خزينة محلية"));
       const avatarHtml = S.secrets.avatarBase64
-        ? `<img src="${esc(S.secrets.avatarBase64)}" alt="Avatar" />`
+        ? `<img src="${esc(avatarImageSrc(S.secrets.avatarBase64))}" alt="Avatar" />`
         : esc(fullName.slice(0, 1).toUpperCase());
 
       const navGroup = (title, items) => `
@@ -6693,7 +6969,7 @@
           <div class="hero-card row-between">
             <div style="display:flex;align-items:center;gap:14px;min-width:0;">
               <div class="avatar-circle" style="width:60px;height:60px;font-size:21px;box-shadow:0 8px 22px rgba(0,0,0,.28);">
-                ${S.secrets.avatarBase64 ? `<img src="${esc(S.secrets.avatarBase64)}" alt="Avatar"/>` : esc((S.primary.firstName || "V").slice(0, 1).toUpperCase())}
+                ${S.secrets.avatarBase64 ? `<img src="${esc(avatarImageSrc(S.secrets.avatarBase64))}" alt="Avatar"/>` : esc((S.primary.firstName || "V").slice(0, 1).toUpperCase())}
               </div>
               <div style="min-width:0;">
                 <div style="font-weight:900;font-size:18px;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(fullName)}</div>
@@ -8327,7 +8603,7 @@
       }
       if (act === "pin-key") {
         const k = S.vaultKeys.find((x) => x.id === actEl.dataset.id);
-        if (k) { k.isPinned = !k.isPinned; S.secrets.vaultKeysJson = JSON.stringify(S.vaultKeys); await pushCloudSecrets(); render(); }
+        if (k) { k.isPinned = !k.isPinned; k.pinnedAt = k.isPinned ? Date.now() : 0; S.secrets.vaultKeysJson = JSON.stringify(S.vaultKeys); await pushCloudSecrets(); render(); }
         return;
       }
       if (act === "delete-key") {
@@ -8346,7 +8622,7 @@
       }
       if (act === "pin-ccp") {
         const c = S.ccpAccounts.find((x) => x.id === actEl.dataset.id);
-        if (c) { c.isPinned = !c.isPinned; S.secrets.ccpAccountsJson = JSON.stringify(S.ccpAccounts); await pushCloudSecrets(); render(); }
+        if (c) { c.isPinned = !c.isPinned; c.pinnedAt = c.isPinned ? Date.now() : 0; S.secrets.ccpAccountsJson = JSON.stringify(S.ccpAccounts); await pushCloudSecrets(); render(); }
         return;
       }
       if (act === "delete-ccp") {
@@ -8607,7 +8883,7 @@
         openConfirmModal(tr("Remove Vault PIN?", "إزالة رمز PIN؟"), tr("Are you sure you want to disable PIN protection?", "هل تريد إيقاف القفل برمز PIN؟"), async () => {
           S.webPinEnvelope = null; S.pinUnlocked = true; S.sessionPin = null;
           await saveLocalSnapshot();
-          await pushVaultixState();
+          await pushVaultixState({ updatePin: true });
           showToast(tr("PIN lock removed", "تمت إزالة رمز PIN"));
           render();
         });
@@ -8810,7 +9086,7 @@
             canvas.height = Math.max(1, Math.round(img.height * scale));
             const ctx2d = canvas.getContext("2d");
             ctx2d.drawImage(img, 0, 0, canvas.width, canvas.height);
-            S.secrets.avatarBase64 = canvas.toDataURL("image/jpeg", 0.82);
+            S.secrets.avatarBase64 = normalizeAvatarBase64(canvas.toDataURL("image/jpeg", 0.82));
             await pushCloudSecrets();
             render();
             showToast(tr("Avatar updated", "تم تحديث الصورة"));
@@ -8924,7 +9200,7 @@
           S.secrets.thirdCardCvc = cvc;
         }
         closeModal();
-        await pushPrimarySettings();
+        await pushPrimarySettings({ skipVaultixState: true });
         await pushCloudSecrets();
         render();
       } else if (id === "modalKeyForm") {
@@ -9007,7 +9283,8 @@
           let linkedTxId = null;
           if (mode === "SPEND") {
             const tx = { id: docIdForTx(nextNumericRecordId()), type: "EXPENSE", amount: effectiveAmt, category: "savings_expense", title: note || tr("Spent from Savings", "صرف من الادخار"), note: "", dateMillis: Date.now(), salaryCredit: false, paidFromSavings: true };
-            linkedTxId = tx.id;
+            const txNumMatch = /^tx_(\d+)$/.exec(tx.id);
+            linkedTxId = txNumMatch ? Number(txNumMatch[1]) : tx.id;
             S.transactions.unshift(tx);
             await pushTransactionDoc(tx);
           }
@@ -9023,7 +9300,8 @@
                 : tr("Spent from Savings", "صرف من الادخار"),
             note,
             fromExternal,
-            linkedTransactionId: linkedTxId || "",
+            linkedTransactionId: linkedTxId || 0,
+            timestampMillis: Date.now(),
             dateMillis: Date.now()
           });
           S.savingsHistory = S.savingsHistory.slice(0, 40);
@@ -9116,7 +9394,7 @@
         S.webPinEnvelope = await vaultCrypto.encryptWebSecretsEnvelope(p1, S.user?.uid || "guest", { ok: true });
         S.pinUnlocked = true;
         await saveLocalSnapshot();
-        await pushVaultixState();
+        await pushVaultixState({ updatePin: true });
         closeModal();
         showToast(tr("Vault PIN activated", "تم تفعيل قفل PIN"));
         render();
@@ -9320,7 +9598,7 @@
         S.pinUnlocked = true;
         S.sessionPin = null;
         await saveLocalSnapshot();
-        await pushVaultixState();
+        await pushVaultixState({ updatePin: true });
         render();
         openModal("pinSetup");
         showToast(tr("Verified with Google. Set a new Vault PIN.", "تم التحقق عبر جوجل. عيّن رمز PIN جديداً."));
@@ -9330,6 +9608,9 @@
           errEl.classList.remove("hidden");
         }
       }
+    });
+    window.addEventListener("online", () => {
+      if (S.user && !S.isGuest) flushWebPendingOps();
     });
     let deferredInstallPrompt = null;
     window.addEventListener("beforeinstallprompt", (ev) => {

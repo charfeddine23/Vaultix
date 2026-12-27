@@ -70,6 +70,19 @@ class VaultixCloudRepository(
             return instance
         }
 
+        fun normalizeAvatarBase64(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return ""
+            val dataUriMatch = trimmed.startsWith("data:", ignoreCase = true)
+            if (dataUriMatch) {
+                val commaIdx = trimmed.indexOf(',')
+                if (commaIdx >= 0 && commaIdx < trimmed.lastIndex) {
+                    return trimmed.substring(commaIdx + 1).trim()
+                }
+            }
+            return trimmed
+        }
+
         internal fun buildEncryptedSecretsEnvelope(
             uid: String,
             settings: UserSettings,
@@ -90,7 +103,8 @@ class VaultixCloudRepository(
                 put("avatarBase64", avatar)
             }.toString()
 
-            val candidateAvatar = if (avatarBase64.length <= 260_000) avatarBase64 else ""
+            val normalizedAvatar = normalizeAvatarBase64(avatarBase64)
+            val candidateAvatar = if (normalizedAvatar.length <= 260_000) normalizedAvatar else ""
             val withAvatar = VaultCryptoManager.encryptCloudVaultSecrets(buildPlainJson(candidateAvatar), uid)
             if (withAvatar.length <= MAX_SECRETS_ENVELOPE_CHARS) {
                 return withAvatar
@@ -122,15 +136,52 @@ class VaultixCloudRepository(
     }
 
     private val knownValidDocPaths: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    private val knownRemoteTxDocIdsByUid: MutableMap<String, MutableSet<String>> = Collections.synchronizedMap(HashMap())
+    private val knownRemoteDebtDocIdsByUid: MutableMap<String, MutableSet<String>> = Collections.synchronizedMap(HashMap())
+    internal val knownRemoteSmsDocIdsByUid: MutableMap<String, MutableSet<String>> = Collections.synchronizedMap(HashMap())
+    private val txRemoteDocIdByLocalId: MutableMap<String, MutableMap<Long, String>> = Collections.synchronizedMap(HashMap())
+    private val debtRemoteDocIdByLocalId: MutableMap<String, MutableMap<Long, String>> = Collections.synchronizedMap(HashMap())
+
+    fun registerRemoteTxDocId(uid: String, localId: Long, remoteDocId: String) {
+        if (uid.isBlank() || localId <= 0L || remoteDocId.isBlank()) return
+        val map = synchronized(txRemoteDocIdByLocalId) {
+            txRemoteDocIdByLocalId.getOrPut(uid) { Collections.synchronizedMap(HashMap()) }
+        }
+        map[localId] = remoteDocId
+    }
+
+    fun registerRemoteDebtDocId(uid: String, localId: Long, remoteDocId: String) {
+        if (uid.isBlank() || localId <= 0L || remoteDocId.isBlank()) return
+        val map = synchronized(debtRemoteDocIdByLocalId) {
+            debtRemoteDocIdByLocalId.getOrPut(uid) { Collections.synchronizedMap(HashMap()) }
+        }
+        map[localId] = remoteDocId
+    }
+
+    fun resetRemoteDocIdMappings(uid: String) {
+        if (uid.isBlank()) return
+        txRemoteDocIdByLocalId[uid]?.clear()
+        debtRemoteDocIdByLocalId[uid]?.clear()
+    }
 
     fun clearCachedDocPaths(uid: String? = null) {
         if (uid.isNullOrBlank()) {
             knownValidDocPaths.clear()
+            knownRemoteTxDocIdsByUid.clear()
+            knownRemoteDebtDocIdsByUid.clear()
+            knownRemoteSmsDocIdsByUid.clear()
+            txRemoteDocIdByLocalId.clear()
+            debtRemoteDocIdByLocalId.clear()
         } else {
             val prefix = "$uid:"
             synchronized(knownValidDocPaths) {
                 knownValidDocPaths.removeAll { it.startsWith(prefix) }
             }
+            knownRemoteTxDocIdsByUid.remove(uid)
+            knownRemoteDebtDocIdsByUid.remove(uid)
+            knownRemoteSmsDocIdsByUid.remove(uid)
+            txRemoteDocIdByLocalId.remove(uid)
+            debtRemoteDocIdByLocalId.remove(uid)
         }
     }
 
@@ -288,10 +339,12 @@ class VaultixCloudRepository(
 
             val pendingOps = mutableListOf<BatchOp>()
             val currentTxDocIds = HashSet<String>(transactions.size)
+            val txIdMap = txRemoteDocIdByLocalId[uid]
             for (tx in transactions) {
-                val docId = "tx_${tx.id}"
+                val docId = txIdMap?.get(tx.id)?.takeIf { it.isNotBlank() } ?: "tx_${tx.id}"
                 currentTxDocIds.add(docId)
                 val txRef = userRef.collection("transactions").document(docId)
+                val cleanSmsId = tx.sourceSmsId.trim().take(128)
                 val mutableFields = buildMap<String, Any> {
                     put("type", tx.type.name)
                     put("amount", tx.amount.coerceAtLeast(0.0).let { if (it.isFinite()) it else 0.0 })
@@ -301,7 +354,6 @@ class VaultixCloudRepository(
                     put("dateMillis", tx.dateMillis.coerceAtLeast(0L))
                     put("salaryCredit", tx.isSalaryCredit)
                     put("paidFromSavings", tx.isPaidFromSavings)
-                    val cleanSmsId = tx.sourceSmsId.trim().take(128)
                     if (cleanSmsId.isNotEmpty()) {
                         put("sourceSmsId", cleanSmsId)
                     }
@@ -311,6 +363,9 @@ class VaultixCloudRepository(
                 if (existingSnap != null) {
                     val repairFields = buildMap<String, Any> {
                         putAll(mutableFields)
+                        if (cleanSmsId.isEmpty() && existingSnap.contains("sourceSmsId")) {
+                            put("sourceSmsId", FieldValue.delete())
+                        }
                         if (existingSnap.getString("userId").isNullOrBlank()) put("userId", uid)
                         if (existingSnap.getTimestamp("createdAt") == null) put("createdAt", FieldValue.serverTimestamp())
                     }
@@ -328,8 +383,10 @@ class VaultixCloudRepository(
                 }
             }
 
+            // Only delete remote docs that Android previously saw in its synced snapshot; never wipe unseen docs created on Web/other devices.
+            val knownTxIds = knownRemoteTxDocIdsByUid[uid].orEmpty()
             for (staleTxId in existingTxMap.keys) {
-                if (staleTxId !in currentTxDocIds) {
+                if (staleTxId !in currentTxDocIds && staleTxId in knownTxIds) {
                     pendingOps.add(BatchOp.Delete(userRef.collection("transactions").document(staleTxId)))
                 }
             }
@@ -337,6 +394,7 @@ class VaultixCloudRepository(
             commitBatchedOps(pendingOps, "users/$uid/transactions").onFailure {
                 return Result.failure(it)
             }
+            knownRemoteTxDocIdsByUid[uid] = Collections.synchronizedSet(HashSet(currentTxDocIds))
         }
 
         if (syncDebts) {
@@ -352,8 +410,9 @@ class VaultixCloudRepository(
 
             val pendingOps = mutableListOf<BatchOp>()
             val currentDebtDocIds = HashSet<String>(debts.size)
+            val debtIdMap = debtRemoteDocIdByLocalId[uid]
             for (debt in debts) {
-                val docId = "debt_${debt.id}"
+                val docId = debtIdMap?.get(debt.id)?.takeIf { it.isNotBlank() } ?: "debt_${debt.id}"
                 currentDebtDocIds.add(docId)
                 val debtRef = userRef.collection("debts").document(docId)
                 val mutableFields = buildMap<String, Any> {
@@ -403,8 +462,10 @@ class VaultixCloudRepository(
                 }
             }
 
+            // Only delete remote debts previously seen by Android; never wipe unseen debts added on Web/other devices.
+            val knownDebtIds = knownRemoteDebtDocIdsByUid[uid].orEmpty()
             for (staleDebtId in existingDebtMap.keys) {
-                if (staleDebtId !in currentDebtDocIds) {
+                if (staleDebtId !in currentDebtDocIds && staleDebtId in knownDebtIds) {
                     pendingOps.add(BatchOp.Delete(userRef.collection("debts").document(staleDebtId)))
                 }
             }
@@ -412,6 +473,7 @@ class VaultixCloudRepository(
             commitBatchedOps(pendingOps, "users/$uid/debts").onFailure {
                 return Result.failure(it)
             }
+            knownRemoteDebtDocIdsByUid[uid] = Collections.synchronizedSet(HashSet(currentDebtDocIds))
         }
 
         if (syncArchivedSms) {
@@ -527,11 +589,25 @@ class VaultixCloudRepository(
                     Log.e("VaultixCloudRepo", "Failed to decrypt secrets envelope for uid=$uid")
                 }
 
-                val transactions = txDef.await()
+                val txQuerySnap = txDef.await()
+                val debtQuerySnap = debtsDef.await()
+                val archivedQuerySnap = archivedDef.await()
+
+                knownRemoteTxDocIdsByUid[uid] = Collections.synchronizedSet(
+                    txQuerySnap.documents.mapTo(HashSet()) { it.id }
+                )
+                knownRemoteDebtDocIdsByUid[uid] = Collections.synchronizedSet(
+                    debtQuerySnap.documents.mapTo(HashSet()) { it.id }
+                )
+                knownRemoteSmsDocIdsByUid[uid] = Collections.synchronizedSet(
+                    archivedQuerySnap.documents.mapTo(HashSet()) { it.id }
+                )
+
+                val transactions = txQuerySnap
                     .toObjects(CloudTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                val debts = debtsDef.await()
+                val debts = debtQuerySnap
                     .toObjects(CloudDebt::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                val archivedSmsDocs = archivedDef.await()
+                val archivedSmsDocs = archivedQuerySnap
                     .toObjects(CloudArchivedSms::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
 
                 val archivedSms = archivedSmsDocs.mapNotNull { doc ->

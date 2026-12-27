@@ -512,17 +512,6 @@ service cloud.firestore {
                            'breathingGlowEnabled', 'screenshotProtectionEnabled',
                            'createdAt', 'updatedAt'
                          ]) &&
-                         request.resource.data.keys().hasAll([
-                           'userId', 'salaryAmount', 'salaryPayday', 'salaryEmployer', 'salaryAutoCredit',
-                           'savingsWalletBalance', 'savingsGoalAmount', 'savingsHistoryJson',
-                           'includeAssetsInSavingsTotal', 'goldAssetHoldingsJson', 'binanceHoldingsJson',
-                           'cardHubOrderJson', 'classicCardBankStyle', 'classicCardHolderName',
-                           'classicCardExpiry', 'visaCardProvider', 'visaCardHolderName', 'visaCardExpiry',
-                           'thirdCardEnabled', 'thirdCardProvider', 'thirdCardHolderName', 'thirdCardExpiry',
-                           'language', 'themeMode', 'designStyle', 'stealthMode',
-                           'breathingGlowEnabled', 'screenshotProtectionEnabled',
-                           'createdAt', 'updatedAt'
-                         ]) &&
                          isValidPrimaryCore(request.resource.data, userId) &&
                          isValidPrimaryPrefs(request.resource.data) &&
                          isValidPrimaryGlass(request.resource.data);

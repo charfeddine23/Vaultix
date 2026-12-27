@@ -241,13 +241,18 @@ internal suspend fun VaultixCloudRepository.pushArchivedSms(
         }
     }
 
+    val knownSmsIds = knownRemoteSmsDocIdsByUid[uid].orEmpty()
     for (staleId in existingDocMap.keys) {
-        if (staleId !in currentDocIds) {
+        if (staleId !in currentDocIds && staleId in knownSmsIds) {
             pendingOps.add(VaultixCloudRepository.BatchOp.Delete(userRef.collection("archived_sms").document(staleId)))
         }
     }
 
-    return commitBatchedOps(pendingOps, "users/$uid/archived_sms")
+    val result = commitBatchedOps(pendingOps, "users/$uid/archived_sms")
+    if (result.isSuccess) {
+        knownRemoteSmsDocIdsByUid[uid] = java.util.Collections.synchronizedSet(HashSet(currentDocIds))
+    }
+    return result
 }
 
 internal fun decryptSecretsEnvelope(

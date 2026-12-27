@@ -45,7 +45,11 @@ object SavingsHistoryCodec {
                         note = obj.optString("note", ""),
                         timestampMillis = obj.optLong("timestampMillis", System.currentTimeMillis()),
                         fromExternal = obj.optBoolean("fromExternal", false),
-                        linkedTransactionId = obj.optLong("linkedTransactionId", 0L).takeIf { it > 0L }
+                        linkedTransactionId = when (val rawLink = obj.opt("linkedTransactionId")) {
+                            is Number -> rawLink.toLong().takeIf { it > 0L }
+                            is String -> rawLink.trim().removePrefix("tx_").toLongOrNull()?.takeIf { it > 0L }
+                            else -> null
+                        }
                     )
                 )
             }

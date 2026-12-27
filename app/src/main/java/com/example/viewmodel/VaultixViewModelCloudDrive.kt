@@ -335,6 +335,7 @@ internal suspend fun VaultixViewModel.replaceActiveRealmWithCloudPull(
             withContext(Dispatchers.IO) { daoRef.getAllArchivedAlgPosteSmsList() }
         } else emptyList()
 
+        cloudRepository?.resetRemoteDocIdMappings(uid)
         val seenTxIds = HashSet<Long>()
         val seenTxKeys = HashSet<String>()
         val txEntities = mutableListOf<TransactionEntity>()
@@ -343,6 +344,7 @@ internal suspend fun VaultixViewModel.replaceActiveRealmWithCloudPull(
             val txType = runCatching { TransactionType.valueOf(cloudTx.type) }.getOrNull() ?: continue
             if (!cloudTx.amount.isFinite() || cloudTx.amount < 0.0) continue
             val parsedId = VaultCryptoManager.stablePositiveEntityId(cloudTx.id, "tx_", seenTxIds)
+            cloudRepository?.registerRemoteTxDocId(uid, parsedId, cloudTx.id)
             val entity = TransactionEntity(
                 id = parsedId,
                 type = txType,
@@ -374,6 +376,7 @@ internal suspend fun VaultixViewModel.replaceActiveRealmWithCloudPull(
             val debtType = runCatching { DebtType.valueOf(cloudDebt.type) }.getOrNull() ?: continue
             if (!cloudDebt.amount.isFinite() || cloudDebt.amount < 0.0) continue
             val parsedId = VaultCryptoManager.stablePositiveEntityId(cloudDebt.id, "debt_", seenDebtIds)
+            cloudRepository?.registerRemoteDebtDocId(uid, parsedId, cloudDebt.id)
             val entity = DebtEntity(
                 id = parsedId,
                 type = debtType,
@@ -510,7 +513,11 @@ internal suspend fun VaultixViewModel.replaceActiveRealmWithCloudPull(
         lastSyncedTxHash = if (mergedExtraLocalTx) 0L else computeCloudSyncedTransactionsFingerprint(latestTx)
         lastSyncedDebtHash = if (mergedExtraLocalDebt) 0L else computeCloudSyncedDebtsFingerprint(latestDebts)
         lastSyncedArchivedSmsHash = if (mergedExtraLocalSms) 0L else computeCloudSyncedArchivedSmsFingerprint(latestSms)
-        lastSyncedAvatarBase64 = pulled.secrets?.avatarBase64.orEmpty()
+        lastSyncedAvatarBase64 = if (restoredAvatarPath.isNotBlank()) {
+            encodeAvatarFileToBase64(restoredAvatarPath)
+        } else {
+            ""
+        }
         SessionMetaStore.setCloudBiometricGate(appCtx, uid, settings.value.biometricEnabled)
         CloudPendingSyncCache.saveCloudSmsConfig(
             context = appCtx,
