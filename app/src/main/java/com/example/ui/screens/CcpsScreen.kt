@@ -172,10 +172,6 @@ fun CcpsScreen(
     userSettings: UserSettings,
     expandedCcpIds: Set<String> = emptySet(),
     hiddenCcpIds: Set<String> = emptySet(),
-    selectedCcpId: String? = null,
-    onSelectCcpForActions: (String?) -> Unit = {},
-    editRequestedCcpId: String? = null,
-    onConsumeEditRequest: () -> Unit = {},
     externalAddCcpRequestToken: Int = 0,
     onConsumeAddCcpRequest: () -> Unit = {},
     onToggleExpandCcp: (String) -> Unit = {},
@@ -219,9 +215,6 @@ fun CcpsScreen(
     onOpenDrawer: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
     onToggleStealth: () -> Unit = {},
-    onContextualEdit: () -> Unit = {},
-    onContextualDelete: () -> Unit = {},
-    onClearContextualActions: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = AppStrings.current
@@ -277,18 +270,6 @@ fun CcpsScreen(
     var editingAccount by remember { mutableStateOf<CcpAccountEntry?>(null) }
     var openedSwipeCcpId by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(editRequestedCcpId, accounts) {
-        val requestedId = editRequestedCcpId
-        if (requestedId != null) {
-            val match = accounts.find { it.id == requestedId }
-            if (match != null) {
-                editingAccount = match
-                showAddOrEditDialog = true
-            }
-            onConsumeEditRequest()
-        }
-    }
-
     LaunchedEffect(externalAddCcpRequestToken) {
         if (externalAddCcpRequestToken > 0) {
             editingAccount = null
@@ -330,12 +311,8 @@ fun CcpsScreen(
     val hubPalette = rememberCardHubPalette(colors.isDark)
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = selectedCcpId != null || openedSwipeCcpId != null) {
-        if (openedSwipeCcpId != null) {
-            openedSwipeCcpId = null
-        } else {
-            onSelectCcpForActions(null)
-        }
+    BackHandler(enabled = openedSwipeCcpId != null) {
+        openedSwipeCcpId = null
     }
 
     val featuredAccounts = remember(accounts) {
@@ -421,7 +398,6 @@ fun CcpsScreen(
             font = font,
             isArabic = isArabic,
             onAddClick = {
-                onSelectCcpForActions(null)
                 editingAccount = null
                 showAddOrEditDialog = true
             },
@@ -466,11 +442,7 @@ fun CcpsScreen(
                 displayName = userDisplayName,
                 isArabic = isArabic,
                 actions = actions,
-                onAvatarClick = onOpenDrawer,
-                hasContextualActions = selectedCcpId != null,
-                onContextualEdit = onContextualEdit,
-                onContextualDelete = onContextualDelete,
-                onClearContextualActions = onClearContextualActions
+                onAvatarClick = onOpenDrawer
             )
         },
         heroMetric = { collapseFraction ->
@@ -794,12 +766,10 @@ fun CcpsScreen(
                             filteredAccounts = filteredAccounts,
                             expandedCcpIds = expandedCcpIds,
                             hiddenCcpIds = hiddenCcpIds,
-                            selectedCcpId = selectedCcpId,
                             openedSwipeCcpId = openedSwipeCcpId,
                             onOpenedSwipeCcpChange = { openedSwipeCcpId = it },
                             isStealth = isStealth,
                             isArabic = isArabic,
-                            onSelectCcpForActions = onSelectCcpForActions,
                             onToggleExpandCcp = onToggleExpandCcp,
                             onToggleHideCcp = onToggleHideCcp,
                             onTogglePinCcpAccount = onTogglePinCcpAccount,
@@ -836,12 +806,10 @@ fun CcpsScreen(
                     filteredAccounts = filteredAccounts,
                     expandedCcpIds = expandedCcpIds,
                     hiddenCcpIds = hiddenCcpIds,
-                    selectedCcpId = selectedCcpId,
                     openedSwipeCcpId = openedSwipeCcpId,
                     onOpenedSwipeCcpChange = { openedSwipeCcpId = it },
                     isStealth = isStealth,
                     isArabic = isArabic,
-                    onSelectCcpForActions = onSelectCcpForActions,
                     onToggleExpandCcp = onToggleExpandCcp,
                     onToggleHideCcp = onToggleHideCcp,
                     onTogglePinCcpAccount = onTogglePinCcpAccount,

@@ -90,10 +90,6 @@ fun MainTopAppBar(
     onUpdateIndicatorClick: () -> Unit = {},
     isStealthMode: Boolean = false,
     onToggleStealth: () -> Unit = {},
-    hasContextualActions: Boolean = false,
-    onContextualEdit: () -> Unit = {},
-    onContextualDelete: () -> Unit = {},
-    onClearContextualActions: () -> Unit = {},
     canGoBack: Boolean = false,
     onBackClick: () -> Unit = {},
     floatingGlass: Boolean = false,
@@ -207,131 +203,8 @@ fun MainTopAppBar(
 
             Spacer(modifier = Modifier.width(dimens.spacingSm))
 
-            AnimatedContent(
-                targetState = hasContextualActions,
-                transitionSpec = {
-                    if (reduceMotion) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        (fadeIn(tween(130, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.92f, animationSpec = tween(130, easing = FastOutSlowInEasing))) togetherWith
-                            fadeOut(tween(75, easing = FastOutSlowInEasing))
-                    }
-                },
-                label = "top_bar_trailing_actions"
-            ) { showContextual ->
-                if (showContextual) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        val editDesc = if (isArabic) "تعديل العنصر المحدد" else "Edit selected item"
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = false, radius = 24.dp, color = colors.adaptiveCyan),
-                                    role = Role.Button,
-                                    onClickLabel = editDesc,
-                                    onClick = onContextualEdit
-                                )
-                                .testTag("top_bar_contextual_edit_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.adaptiveCyan.copy(alpha = if (colors.isDark) 0.18f else 0.14f))
-                                    .border(
-                                        width = 1.dp,
-                                        color = colors.adaptiveCyan.copy(alpha = if (colors.isDark) 0.45f else 0.55f),
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = editDesc,
-                                    tint = if (colors.isDark) colors.adaptiveCyan else colors.primaryNeon,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        val deleteDesc = if (isArabic) "حذف العنصر المحدد" else "Delete selected item"
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = false, radius = 24.dp, color = colors.adaptiveRose),
-                                    role = Role.Button,
-                                    onClickLabel = deleteDesc,
-                                    onClick = onContextualDelete
-                                )
-                                .testTag("top_bar_contextual_delete_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.adaptiveRose.copy(alpha = if (colors.isDark) 0.18f else 0.14f))
-                                    .border(
-                                        width = 1.dp,
-                                        color = colors.adaptiveRose.copy(alpha = if (colors.isDark) 0.45f else 0.55f),
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = deleteDesc,
-                                    tint = colors.adaptiveRose,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-
-                        val clearDesc = if (isArabic) "إلغاء التحديد" else "Clear selection"
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = false, radius = 24.dp, color = colors.textMuted),
-                                    role = Role.Button,
-                                    onClickLabel = clearDesc,
-                                    onClick = onClearContextualActions
-                                )
-                                .testTag("top_bar_contextual_close_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.glassSurface.copy(alpha = 0.85f))
-                                    .border(1.dp, colors.glassBorderSubtle, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = clearDesc,
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (showMoneyBag) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showMoneyBag) {
                             WalletTopBarGlassButton(
                                 isArabic = isArabic,
                                 onClick = onOpenInsights,
@@ -410,8 +283,6 @@ fun MainTopAppBar(
                     }
                 }
             }
-        }
-    }
 
     if (floatingGlass) {
         Box(

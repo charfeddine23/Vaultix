@@ -80,17 +80,7 @@ internal fun MainAppHubAndInnerRouteContent(
     revealedKeyIds: Set<String>,
     expandedCcpIds: Set<String>,
     hiddenCcpIds: Set<String>,
-    selectedKeyIdForActions: String?,
-    onSelectKeyForActions: (String?) -> Unit,
-    selectedKeyEntry: VaultKeyEntry?,
-    editRequestedKeyId: String?,
-    onEditRequestedKeyIdChange: (String?) -> Unit,
     onDeleteConfirmTargetKey: (VaultKeyEntry?) -> Unit,
-    selectedCcpIdForActions: String?,
-    onSelectCcpForActions: (String?) -> Unit,
-    selectedCcpEntry: CcpAccountEntry?,
-    editRequestedCcpId: String?,
-    onEditRequestedCcpIdChange: (String?) -> Unit,
     onDeleteConfirmTargetCcp: (CcpAccountEntry?) -> Unit,
     activeVisaDetailsIsThirdCard: Boolean,
     onActiveVisaDetailsIsThirdCardChange: (Boolean) -> Unit,
@@ -175,10 +165,6 @@ internal fun MainAppHubAndInnerRouteContent(
             userSettings = userSettings,
             expandedKeyIds = expandedKeyIds,
             revealedKeyIds = revealedKeyIds,
-            selectedKeyId = selectedKeyIdForActions,
-            onSelectKeyForActions = onSelectKeyForActions,
-            editRequestedKeyId = editRequestedKeyId,
-            onConsumeEditRequest = { onEditRequestedKeyIdChange(null) },
             externalAddKeyRequestToken = hubAddKeyRequestToken,
             onConsumeAddKeyRequest = onConsumeAddKeyRequest,
             onToggleExpandKey = { viewModel.toggleKeyExpanded(it) },
@@ -198,26 +184,12 @@ internal fun MainAppHubAndInnerRouteContent(
             hasAppUpdateAvailable = hasAppUpdate,
             onOpenDrawer = onOpenDrawer,
             onOpenUpdateDialog = { viewModel.openUpdateDialogFromIndicator() },
-            onToggleStealth = { viewModel.toggleStealthMode() },
-            onContextualEdit = {
-                selectedKeyEntry?.let { entry ->
-                    onEditRequestedKeyIdChange(entry.id)
-                    onSelectKeyForActions(null)
-                }
-            },
-            onContextualDelete = {
-                selectedKeyEntry?.let { entry -> onDeleteConfirmTargetKey(entry) }
-            },
-            onClearContextualActions = { onSelectKeyForActions(null) }
+            onToggleStealth = { viewModel.toggleStealthMode() }
         )
         "ccps" -> CcpsScreen(
             userSettings = userSettings,
             expandedCcpIds = expandedCcpIds,
             hiddenCcpIds = hiddenCcpIds,
-            selectedCcpId = selectedCcpIdForActions,
-            onSelectCcpForActions = onSelectCcpForActions,
-            editRequestedCcpId = editRequestedCcpId,
-            onConsumeEditRequest = { onEditRequestedCcpIdChange(null) },
             externalAddCcpRequestToken = hubAddCcpRequestToken,
             onConsumeAddCcpRequest = onConsumeAddCcpRequest,
             onToggleExpandCcp = { viewModel.toggleCcpExpanded(it) },
@@ -237,17 +209,7 @@ internal fun MainAppHubAndInnerRouteContent(
             hasAppUpdateAvailable = hasAppUpdate,
             onOpenDrawer = onOpenDrawer,
             onOpenUpdateDialog = { viewModel.openUpdateDialogFromIndicator() },
-            onToggleStealth = { viewModel.toggleStealthMode() },
-            onContextualEdit = {
-                selectedCcpEntry?.let { acc ->
-                    onEditRequestedCcpIdChange(acc.id)
-                    onSelectCcpForActions(null)
-                }
-            },
-            onContextualDelete = {
-                selectedCcpEntry?.let { acc -> onDeleteConfirmTargetCcp(acc) }
-            },
-            onClearContextualActions = { onSelectCcpForActions(null) }
+            onToggleStealth = { viewModel.toggleStealthMode() }
         )
         "square" -> SquareScreen(
             snapshot = squareSnapshot,
@@ -541,10 +503,8 @@ internal fun MainAppGlobalDialogs(
     onDismissPermissionsOnboarding: () -> Unit,
     deleteConfirmTargetKey: VaultKeyEntry?,
     onClearDeleteConfirmTargetKey: () -> Unit,
-    onClearSelectedKeyId: () -> Unit,
     deleteConfirmTargetCcp: CcpAccountEntry?,
-    onClearDeleteConfirmTargetCcp: () -> Unit,
-    onClearSelectedCcpId: () -> Unit
+    onClearDeleteConfirmTargetCcp: () -> Unit
 ) {
     if (showAddTransactionDialog || editingHubTransaction != null) {
         AddTransactionDialog(
@@ -668,7 +628,6 @@ internal fun MainAppGlobalDialogs(
             onConfirmDelete = {
                 viewModel.deleteVaultKey(targetKey.id)
                 onClearDeleteConfirmTargetKey()
-                onClearSelectedKeyId()
             },
             onDismiss = onClearDeleteConfirmTargetKey
         )
@@ -691,7 +650,6 @@ internal fun MainAppGlobalDialogs(
             onConfirmDelete = {
                 viewModel.deleteCcpAccount(targetAcc.id)
                 onClearDeleteConfirmTargetCcp()
-                onClearSelectedCcpId()
             },
             onDismiss = onClearDeleteConfirmTargetCcp
         )

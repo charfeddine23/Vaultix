@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,6 +58,7 @@ import com.example.ui.components.AuraHeroSurfaceCard
 import com.example.ui.components.AuraPillTextField
 import com.example.ui.components.GlassPill
 import com.example.ui.components.LiquidEmptyStateCard
+import com.example.ui.components.TransactionDetailsDialog
 import com.example.ui.components.edgeFadeVerticalContentPadding
 import com.example.ui.components.hubDisplayFont
 import com.example.ui.i18n.AppStrings
@@ -98,7 +100,13 @@ fun IncomeScreen(
         if (realmKey.isNotEmpty()) VaultDisplayStateStore.setIncomeCategoryFilter(context, realmKey, selectedCategoryFilter)
     }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var viewingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var deletingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var openedSwipeTxId by remember { mutableStateOf<Long?>(null) }
+
+    BackHandler(enabled = openedSwipeTxId != null) {
+        openedSwipeTxId = null
+    }
 
     val incomeList = transactions.filter { it.type == TransactionType.INCOME }
     val totalIncome = incomeList.sumOf { it.amount }
@@ -211,8 +219,18 @@ fun IncomeScreen(
                             TransactionRowItem(
                                 transaction = item,
                                 currencyCode = strings.currencyCode,
-                                onDelete = { onDeleteTransaction(item) },
-                                onEdit = { editingTransaction = item },
+                                onDelete = {
+                                    openedSwipeTxId = null
+                                    deletingTransaction = item
+                                },
+                                onClick = {
+                                    if (openedSwipeTxId != null) openedSwipeTxId = null
+                                    else viewingTransaction = item
+                                },
+                                onEdit = {
+                                    openedSwipeTxId = null
+                                    editingTransaction = item
+                                },
                                 isOpened = openedSwipeTxId == item.id,
                                 onRevealChange = { opened ->
                                     openedSwipeTxId = if (opened) item.id else if (openedSwipeTxId == item.id) null else openedSwipeTxId
@@ -293,8 +311,18 @@ fun IncomeScreen(
                         TransactionRowItem(
                             transaction = item,
                             currencyCode = strings.currencyCode,
-                            onDelete = { onDeleteTransaction(item) },
-                            onEdit = { editingTransaction = item },
+                            onDelete = {
+                                openedSwipeTxId = null
+                                deletingTransaction = item
+                            },
+                            onClick = {
+                                if (openedSwipeTxId != null) openedSwipeTxId = null
+                                else viewingTransaction = item
+                            },
+                            onEdit = {
+                                openedSwipeTxId = null
+                                editingTransaction = item
+                            },
                             isOpened = openedSwipeTxId == item.id,
                             onRevealChange = { opened ->
                                 openedSwipeTxId = if (opened) item.id else if (openedSwipeTxId == item.id) null else openedSwipeTxId
@@ -317,6 +345,27 @@ fun IncomeScreen(
                     onUpdateTransaction(updated)
                     editingTransaction = null
                 }
+            )
+        }
+
+        viewingTransaction?.let { targetTx ->
+            TransactionDetailsDialog(
+                transaction = targetTx,
+                onDismiss = { viewingTransaction = null }
+            )
+        }
+
+        deletingTransaction?.let { targetTx ->
+            ContextualVaultItemDeleteDialog(
+                title = targetTx.title.ifBlank { if (isArabic) "دخل" else "Income" },
+                subtitle = isolateLtr(formatDzd(targetTx.amount, strings.currencyCode)),
+                preset = null,
+                isArabic = isArabic,
+                onConfirmDelete = {
+                    deletingTransaction = null
+                    onDeleteTransaction(targetTx)
+                },
+                onDismiss = { deletingTransaction = null }
             )
         }
     }

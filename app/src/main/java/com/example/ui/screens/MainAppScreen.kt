@@ -391,59 +391,12 @@ internal fun AuthenticatedVaultContent(
         }
     }
 
-    // Contextual selection state for Keys & CCP screens (actions rendered in TopBar trailing slot)
-    var selectedKeyIdForActions by remember { mutableStateOf<String?>(null) }
-    var editRequestedKeyId by remember { mutableStateOf<String?>(null) }
     var deleteConfirmTargetKey by remember { mutableStateOf<VaultKeyEntry?>(null) }
-
-    var selectedCcpIdForActions by remember { mutableStateOf<String?>(null) }
-    var editRequestedCcpId by remember { mutableStateOf<String?>(null) }
     var deleteConfirmTargetCcp by remember { mutableStateOf<CcpAccountEntry?>(null) }
 
     var hubAddCardRequestToken by remember { mutableStateOf(0) }
     var hubAddKeyRequestToken by remember { mutableStateOf(0) }
     var hubAddCcpRequestToken by remember { mutableStateOf(0) }
-
-    val parsedKeysForSelection = remember(userSettings.vaultKeysJson) {
-        HubVaultCodec.parseVaultKeys(userSettings.vaultKeysJson)
-    }
-    val parsedCcpsForSelection = remember(userSettings.ccpAccountsJson) {
-        HubVaultCodec.parseCcpAccounts(userSettings.ccpAccountsJson)
-    }
-    val selectedKeyEntry = remember(currentRoute, selectedKeyIdForActions, parsedKeysForSelection) {
-        if (currentRoute == "keys" && selectedKeyIdForActions != null) {
-            parsedKeysForSelection.find { it.id == selectedKeyIdForActions }
-        } else null
-    }
-    val selectedCcpEntry = remember(currentRoute, selectedCcpIdForActions, parsedCcpsForSelection) {
-        if (currentRoute == "ccps" && selectedCcpIdForActions != null) {
-            parsedCcpsForSelection.find { it.id == selectedCcpIdForActions }
-        } else null
-    }
-
-    LaunchedEffect(currentRoute, selectedKeyEntry, selectedCcpEntry) {
-        if (currentRoute != "keys" && selectedKeyIdForActions != null) {
-            selectedKeyIdForActions = null
-            editRequestedKeyId = null
-        } else if (currentRoute == "keys" && selectedKeyIdForActions != null && selectedKeyEntry == null) {
-            selectedKeyIdForActions = null
-        }
-        if (currentRoute != "ccps" && selectedCcpIdForActions != null) {
-            selectedCcpIdForActions = null
-            editRequestedCcpId = null
-        } else if (currentRoute == "ccps" && selectedCcpIdForActions != null && selectedCcpEntry == null) {
-            selectedCcpIdForActions = null
-        }
-    }
-
-    val hasContextualVaultActions =
-        (currentRoute == "keys" && selectedKeyEntry != null) ||
-            (currentRoute == "ccps" && selectedCcpEntry != null)
-
-    BackHandler(enabled = hasContextualVaultActions && !drawerState.isOpen) {
-        selectedKeyIdForActions = null
-        selectedCcpIdForActions = null
-    }
 
     // Dialog States
     var showAddTransactionDialog by remember { mutableStateOf(false) }
@@ -613,8 +566,8 @@ internal fun AuthenticatedVaultContent(
                                     transactions.size,
                                     debts.size,
                                     pendingSmsSuggestions.size,
-                                    parsedKeysForSelection.size,
-                                    parsedCcpsForSelection.size,
+                                    userSettings.vaultKeysJson.length,
+                                    userSettings.ccpAccountsJson.length,
                                     userSettings.powerSavingModeEnabled,
                                     isInOpaqueSettingsRoute
                                 ) {
@@ -707,7 +660,6 @@ internal fun AuthenticatedVaultContent(
                                                 totalBalance = summary.totalBalance,
                                                 userSettings = userSettings,
                                                 updateUiState = updateUiState,
-                                                hasContextualVaultActions = hasContextualVaultActions,
                                                 onBackClick = navigateBack,
                                                 onMenuClick = {
                                                     scope.launch {
@@ -720,33 +672,7 @@ internal fun AuthenticatedVaultContent(
                                                 },
                                                 onShieldClick = { showScreenshotShieldDialog = true },
                                                 onUpdateIndicatorClick = { viewModel.openUpdateDialogFromIndicator() },
-                                                onToggleStealth = { viewModel.toggleStealthMode() },
-                                                onContextualEdit = {
-                                                    when (currentRoute) {
-                                                        "keys" -> selectedKeyEntry?.let { entry ->
-                                                            editRequestedKeyId = entry.id
-                                                            selectedKeyIdForActions = null
-                                                        }
-                                                        "ccps" -> selectedCcpEntry?.let { acc ->
-                                                            editRequestedCcpId = acc.id
-                                                            selectedCcpIdForActions = null
-                                                        }
-                                                    }
-                                                },
-                                                onContextualDelete = {
-                                                    when (currentRoute) {
-                                                        "keys" -> selectedKeyEntry?.let { entry ->
-                                                            deleteConfirmTargetKey = entry
-                                                        }
-                                                        "ccps" -> selectedCcpEntry?.let { acc ->
-                                                            deleteConfirmTargetCcp = acc
-                                                        }
-                                                    }
-                                                },
-                                                onClearContextualActions = {
-                                                    selectedKeyIdForActions = null
-                                                    selectedCcpIdForActions = null
-                                                }
+                                                onToggleStealth = { viewModel.toggleStealthMode() }
                                             )
                                         }
                                     },
@@ -882,17 +808,7 @@ internal fun AuthenticatedVaultContent(
                                         revealedKeyIds = revealedKeyIds,
                                         expandedCcpIds = expandedCcpIds,
                                         hiddenCcpIds = hiddenCcpIds,
-                                        selectedKeyIdForActions = selectedKeyIdForActions,
-                                        onSelectKeyForActions = { selectedKeyIdForActions = it },
-                                        selectedKeyEntry = selectedKeyEntry,
-                                        editRequestedKeyId = editRequestedKeyId,
-                                        onEditRequestedKeyIdChange = { editRequestedKeyId = it },
                                         onDeleteConfirmTargetKey = { deleteConfirmTargetKey = it },
-                                        selectedCcpIdForActions = selectedCcpIdForActions,
-                                        onSelectCcpForActions = { selectedCcpIdForActions = it },
-                                        selectedCcpEntry = selectedCcpEntry,
-                                        editRequestedCcpId = editRequestedCcpId,
-                                        onEditRequestedCcpIdChange = { editRequestedCcpId = it },
                                         onDeleteConfirmTargetCcp = { deleteConfirmTargetCcp = it },
                                         activeVisaDetailsIsThirdCard = activeVisaDetailsIsThirdCard,
                                         onActiveVisaDetailsIsThirdCardChange = { activeVisaDetailsIsThirdCard = it },
@@ -979,10 +895,8 @@ internal fun AuthenticatedVaultContent(
                 onDismissPermissionsOnboarding = { forceShowPermissionsOnboarding = false },
                 deleteConfirmTargetKey = deleteConfirmTargetKey,
                 onClearDeleteConfirmTargetKey = { deleteConfirmTargetKey = null },
-                onClearSelectedKeyId = { selectedKeyIdForActions = null },
                 deleteConfirmTargetCcp = deleteConfirmTargetCcp,
-                onClearDeleteConfirmTargetCcp = { deleteConfirmTargetCcp = null },
-                onClearSelectedCcpId = { selectedCcpIdForActions = null }
+                onClearDeleteConfirmTargetCcp = { deleteConfirmTargetCcp = null }
             )
     }
 }

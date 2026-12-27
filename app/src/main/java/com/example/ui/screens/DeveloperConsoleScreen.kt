@@ -71,6 +71,7 @@ import com.example.telemetry.ErrorReportStatus
 import com.example.telemetry.ErrorSanitizer
 import com.example.ui.components.GlassCard
 import com.example.ui.components.LiquidEmptyStateCard
+import com.example.ui.components.ProvideFullBlurDialogSurface
 import com.example.ui.components.SafeCenteredDialogBackdrop
 import com.example.ui.components.VaultixEdgeToEdgeDialog
 import com.example.ui.i18n.AppStrings
@@ -552,7 +553,11 @@ fun DeveloperConsoleScreen(
     }
 
     reportToDelete?.let { target ->
-        VaultixEdgeToEdgeDialog(onDismissRequest = { reportToDelete = null }) {
+        VaultixEdgeToEdgeDialog(
+            onDismissRequest = { reportToDelete = null },
+            useFallbackScrim = false
+        ) {
+            ProvideFullBlurDialogSurface {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
@@ -631,12 +636,17 @@ fun DeveloperConsoleScreen(
                     }
                 }
             }
+            }
         }
     }
 
     if (showTransferConfirm) {
         val pendingEmail = ErrorSanitizer.normalizeEmail(newEmailInput)
-        VaultixEdgeToEdgeDialog(onDismissRequest = { showTransferConfirm = false }) {
+        VaultixEdgeToEdgeDialog(
+            onDismissRequest = { showTransferConfirm = false },
+            useFallbackScrim = false
+        ) {
+            ProvideFullBlurDialogSurface {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
@@ -718,6 +728,7 @@ fun DeveloperConsoleScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -125,10 +125,6 @@ internal fun AuraUnifiedHubTopBar(
     isArabic: Boolean,
     actions: List<AuraHubTopAction>,
     onAvatarClick: () -> Unit,
-    hasContextualActions: Boolean = false,
-    onContextualEdit: () -> Unit = {},
-    onContextualDelete: () -> Unit = {},
-    onClearContextualActions: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val font = hubDisplayFont(isArabic)
@@ -196,11 +192,7 @@ internal fun AuraUnifiedHubTopBar(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (hasContextualActions) {
-                        if (isArabic) "العنصر المحدد" else "Selected Item"
-                    } else {
-                        title
-                    },
+                    text = title,
                     color = Color.White.copy(alpha = 0.94f),
                     fontFamily = font,
                     fontSize = 13.5.sp,
@@ -212,108 +204,11 @@ internal fun AuraUnifiedHubTopBar(
             }
         }
 
-        // Right: Contextual Edit/Delete/Close OR Circular Frosted Utility Buttons
-        AnimatedContent(
-            targetState = hasContextualActions,
-            transitionSpec = {
-                if (reduceMotion) {
-                    EnterTransition.None togetherWith ExitTransition.None
-                } else {
-                    (fadeIn(tween(130, easing = FastOutSlowInEasing)) +
-                        scaleIn(initialScale = 0.92f, animationSpec = tween(130, easing = FastOutSlowInEasing))) togetherWith
-                        fadeOut(tween(75, easing = FastOutSlowInEasing))
-                }
-            },
-            label = "unified_top_bar_actions"
-        ) { showContextual ->
-            if (showContextual) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val editDesc = if (isArabic) "تعديل العنصر المحدد" else "Edit selected item"
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .background(Color(0xFF38BDF8).copy(alpha = 0.24f))
-                            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.65f), CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false, radius = 22.dp, color = Color.White),
-                                role = Role.Button,
-                                onClickLabel = editDesc,
-                                onClick = onContextualEdit
-                            )
-                            .testTag("top_bar_contextual_edit_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = editDesc,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    val deleteDesc = if (isArabic) "حذف العنصر المحدد" else "Delete selected item"
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .background(Color(0xFFEF4444).copy(alpha = 0.26f))
-                            .border(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.65f), CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false, radius = 22.dp, color = Color.White),
-                                role = Role.Button,
-                                onClickLabel = deleteDesc,
-                                onClick = onContextualDelete
-                            )
-                            .testTag("top_bar_contextual_delete_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = deleteDesc,
-                            tint = Color(0xFFFECACA),
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-
-                    val clearDesc = if (isArabic) "إلغاء التحديد" else "Clear selection"
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false, radius = 22.dp, color = Color.White),
-                                role = Role.Button,
-                                onClickLabel = clearDesc,
-                                onClick = onClearContextualActions
-                            )
-                            .testTag("top_bar_contextual_close_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = clearDesc,
-                            tint = Color.White.copy(alpha = 0.92f),
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                }
-            } else {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+        // Right: Circular Frosted Utility Buttons
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
                     actions.forEach { action ->
                         Box(
                             modifier = Modifier
@@ -364,8 +259,6 @@ internal fun AuraUnifiedHubTopBar(
                 }
             }
         }
-    }
-}
 
 @Composable
 internal fun AuraUnifiedHeroMetricDisplay(

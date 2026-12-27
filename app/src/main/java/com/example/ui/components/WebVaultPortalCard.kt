@@ -60,7 +60,7 @@ import com.example.ui.i18n.WEB_PORTAL_DEFAULT_URL
 import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.LiquidGlassTheme
 import com.example.ui.theme.LocalScreenshotProtection
-import com.example.ui.theme.ProvideOpaqueSettingsSurface
+import com.example.ui.components.ProvideFullBlurDialogSurface
 import com.example.ui.theme.solidOver
 
 object WebVaultPortalHelper {
@@ -377,9 +377,10 @@ private fun EditWebPortalUrlDialog(
 
     VaultixEdgeToEdgeDialog(
         onDismissRequest = onDismiss,
-        securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff
+        securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff,
+        useFallbackScrim = false
     ) {
-        ProvideOpaqueSettingsSurface {
+        ProvideFullBlurDialogSurface {
             val opaqueColors = LiquidGlassTheme.colors
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr

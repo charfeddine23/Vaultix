@@ -62,6 +62,7 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPill
 import com.example.ui.components.ModernDebtCard
 import com.example.ui.components.PartialPaymentDialog
+import com.example.ui.components.ProvideFullBlurDialogSurface
 import com.example.ui.components.SafeCenteredDialogBackdrop
 import com.example.ui.components.VaultixEdgeToEdgeDialog
 import com.example.ui.components.edgeFadeVerticalContentPadding
@@ -513,8 +514,10 @@ fun DebtScreen(
     debtToDelete?.let { targetDebt ->
         VaultixEdgeToEdgeDialog(
             onDismissRequest = { debtToDelete = null },
-            securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff
+            securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff,
+            useFallbackScrim = false
         ) {
+            ProvideFullBlurDialogSurface {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
@@ -594,6 +597,7 @@ fun DebtScreen(
                 }
                 }
             }
+            }
         }
     }
 
@@ -601,8 +605,10 @@ fun DebtScreen(
     if (showClearSettledConfirm) {
         VaultixEdgeToEdgeDialog(
             onDismissRequest = { showClearSettledConfirm = false },
-            securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff
+            securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff,
+            useFallbackScrim = false
         ) {
+            ProvideFullBlurDialogSurface {
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
@@ -681,6 +687,7 @@ fun DebtScreen(
                     }
                 }
                 }
+            }
             }
         }
     }

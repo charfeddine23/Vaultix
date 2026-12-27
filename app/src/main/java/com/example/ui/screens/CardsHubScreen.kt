@@ -135,6 +135,8 @@ import com.example.ui.components.rememberCardHubPalette
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.ArabicStrings
 import com.example.ui.i18n.LocalStealthMode
+import com.example.ui.i18n.formatDzd
+import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.LiquidGlassTheme
 import com.example.ui.theme.LocalAdaptiveDimens
 import com.example.ui.theme.LocalPowerSavingMode
@@ -219,6 +221,7 @@ fun CardsHubScreen(
     var showManageCardsDialog by remember { mutableStateOf(false) }
     var openedSwipeTxId by remember { mutableStateOf<Long?>(null) }
     var viewingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var deletingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val disableMotion = userSettings.reduceMotionEnabled || userSettings.powerSavingModeEnabled
     val entranceProgress = remember {
@@ -240,6 +243,9 @@ fun CardsHubScreen(
 
     BackHandler(enabled = showManageCardsDialog) {
         showManageCardsDialog = false
+    }
+    BackHandler(enabled = openedSwipeTxId != null && !showManageCardsDialog) {
+        openedSwipeTxId = null
     }
 
     LaunchedEffect(externalAddCardRequestToken) {
@@ -951,9 +957,18 @@ fun CardsHubScreen(
                         onSwitchCardsClick = { showManageCardsDialog = true },
                         onQuickWithdraw = onQuickWithdraw,
                         onOpenDashboard = onOpenDashboard,
-                        onViewTransaction = { tx -> viewingTransaction = tx },
-                        onEditTransaction = onEditTransaction,
-                        onDeleteTransaction = onDeleteTransaction,
+                        onViewTransaction = { tx ->
+                            openedSwipeTxId = null
+                            viewingTransaction = tx
+                        },
+                        onEditTransaction = { tx ->
+                            openedSwipeTxId = null
+                            onEditTransaction(tx)
+                        },
+                        onDeleteTransaction = { tx ->
+                            openedSwipeTxId = null
+                            deletingTransaction = tx
+                        },
                         entranceProgress = { entranceProgress.value },
                         entranceSlidePx = entranceSlidePx
                     )
@@ -1012,6 +1027,20 @@ fun CardsHubScreen(
             TransactionDetailsDialog(
                 transaction = tx,
                 onDismiss = { viewingTransaction = null }
+            )
+        }
+
+        deletingTransaction?.let { tx ->
+            ContextualVaultItemDeleteDialog(
+                title = tx.title.ifBlank { if (isArabic) "معاملة" else "Transaction" },
+                subtitle = isolateLtr(formatDzd(tx.amount, strings.currencyCode)),
+                preset = null,
+                isArabic = isArabic,
+                onConfirmDelete = {
+                    deletingTransaction = null
+                    onDeleteTransaction(tx)
+                },
+                onDismiss = { deletingTransaction = null }
             )
         }
     }

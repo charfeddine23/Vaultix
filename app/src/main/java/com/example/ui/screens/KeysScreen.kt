@@ -179,10 +179,6 @@ fun KeysScreen(
     userSettings: UserSettings,
     expandedKeyIds: Set<String> = emptySet(),
     revealedKeyIds: Set<String> = emptySet(),
-    selectedKeyId: String? = null,
-    onSelectKeyForActions: (String?) -> Unit = {},
-    editRequestedKeyId: String? = null,
-    onConsumeEditRequest: () -> Unit = {},
     externalAddKeyRequestToken: Int = 0,
     onConsumeAddKeyRequest: () -> Unit = {},
     onToggleExpandKey: (String) -> Unit = {},
@@ -201,9 +197,6 @@ fun KeysScreen(
     onOpenDrawer: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
     onToggleStealth: () -> Unit = {},
-    onContextualEdit: () -> Unit = {},
-    onContextualDelete: () -> Unit = {},
-    onClearContextualActions: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = AppStrings.current
@@ -289,18 +282,6 @@ fun KeysScreen(
     var editingKey by remember { mutableStateOf<VaultKeyEntry?>(null) }
     var openedSwipeKeyId by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(editRequestedKeyId, keys) {
-        val requestedId = editRequestedKeyId
-        if (requestedId != null) {
-            val match = keys.find { it.id == requestedId }
-            if (match != null) {
-                editingKey = match
-                showAddOrEditDialog = true
-            }
-            onConsumeEditRequest()
-        }
-    }
-
     LaunchedEffect(externalAddKeyRequestToken) {
         if (externalAddKeyRequestToken > 0) {
             editingKey = null
@@ -365,12 +346,8 @@ fun KeysScreen(
     val hubPalette = rememberCardHubPalette(colors.isDark)
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = selectedKeyId != null || openedSwipeKeyId != null) {
-        if (openedSwipeKeyId != null) {
-            openedSwipeKeyId = null
-        } else {
-            onSelectKeyForActions(null)
-        }
+    BackHandler(enabled = openedSwipeKeyId != null) {
+        openedSwipeKeyId = null
     }
 
     val pinnedKeys = remember(analyzedItems) {
@@ -445,7 +422,6 @@ fun KeysScreen(
             font = font,
             isArabic = isArabic,
             onAddClick = {
-                onSelectKeyForActions(null)
                 editingKey = null
                 showAddOrEditDialog = true
             },
@@ -497,11 +473,7 @@ fun KeysScreen(
                 displayName = userDisplayName,
                 isArabic = isArabic,
                 actions = actions,
-                onAvatarClick = onOpenDrawer,
-                hasContextualActions = selectedKeyId != null,
-                onContextualEdit = onContextualEdit,
-                onContextualDelete = onContextualDelete,
-                onClearContextualActions = onClearContextualActions
+                onAvatarClick = onOpenDrawer
             )
         },
         heroMetric = { collapseFraction ->
@@ -796,12 +768,10 @@ fun KeysScreen(
                         filteredItems = filteredItems,
                         revealedKeyIds = revealedKeyIds,
                         expandedKeyIds = expandedKeyIds,
-                        selectedKeyId = selectedKeyId,
                         openedSwipeKeyId = openedSwipeKeyId,
                         onOpenedSwipeKeyChange = { openedSwipeKeyId = it },
                         isStealth = isStealth,
                         isArabic = isArabic,
-                        onSelectKeyForActions = onSelectKeyForActions,
                         onToggleExpandKey = onToggleExpandKey,
                         onTogglePinKey = onTogglePinKey,
                         onEditKey = { entry ->
@@ -839,12 +809,10 @@ fun KeysScreen(
                     filteredItems = filteredItems,
                     revealedKeyIds = revealedKeyIds,
                     expandedKeyIds = expandedKeyIds,
-                    selectedKeyId = selectedKeyId,
                     openedSwipeKeyId = openedSwipeKeyId,
                     onOpenedSwipeKeyChange = { openedSwipeKeyId = it },
                     isStealth = isStealth,
                     isArabic = isArabic,
-                    onSelectKeyForActions = onSelectKeyForActions,
                     onToggleExpandKey = onToggleExpandKey,
                     onTogglePinKey = onTogglePinKey,
                     onEditKey = { entry ->

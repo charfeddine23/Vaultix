@@ -53,6 +53,7 @@ import com.example.data.TransactionType
 import com.example.sms.SmsBalanceSnapshot
 import com.example.sms.SmsSuggestionEntry
 import com.example.ui.components.GlassCard
+import com.example.ui.components.ProvideFullBlurDialogSurface
 import com.example.ui.components.SafeCenteredDialogBackdrop
 import com.example.ui.components.SmsSuggestionReasonCatalog
 import com.example.ui.components.SmsSuggestionReasonPicker
@@ -106,7 +107,11 @@ internal fun AddTransactionFromBalanceLogDialog(
     }
     var customReasonText by remember(snapshot.id, selectedType) { mutableStateOf("") }
 
-    VaultixEdgeToEdgeDialog(onDismissRequest = onDismiss) {
+    VaultixEdgeToEdgeDialog(
+        onDismissRequest = onDismiss,
+        useFallbackScrim = false
+    ) {
+        ProvideFullBlurDialogSurface {
         CompositionLocalProvider(
             LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
         ) {
@@ -302,6 +307,7 @@ internal fun AddTransactionFromBalanceLogDialog(
                     }
                 }
             }
+        }
         }
     }
 }

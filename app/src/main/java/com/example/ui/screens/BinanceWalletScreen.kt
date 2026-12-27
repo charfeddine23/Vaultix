@@ -68,6 +68,7 @@ fun BinanceWalletScreen(
     val isArabic = strings is ArabicStrings
     val isStealth = LocalStealthMode.current
     val layoutInfo = LocalAdaptiveLayoutInfo.current
+    var deletingHolding by remember { mutableStateOf<CryptoHoldingEntry?>(null) }
     val dimens = LocalAdaptiveDimens.current
     val typo = LocalAdaptiveTypography.current
 
@@ -154,10 +155,10 @@ fun BinanceWalletScreen(
                 onSaveHolding(target.holdingId, sym, qty, note)
                 dialogTarget = null
             },
-            onDelete = if (target.holdingId != null) {
+            onDelete = if (matchingHolding != null) {
                 {
-                    onRemoveHolding(target.holdingId)
                     dialogTarget = null
+                    deletingHolding = matchingHolding
                 }
             } else null,
             onConvertToUsdt = if (matchingHolding != null) {
@@ -166,6 +167,20 @@ fun BinanceWalletScreen(
                     convertTarget = matchingHolding
                 }
             } else null
+        )
+    }
+
+    deletingHolding?.let { targetHolding ->
+        ContextualVaultItemDeleteDialog(
+            title = targetHolding.symbol.uppercase(Locale.US),
+            subtitle = "${targetHolding.quantity} ${targetHolding.symbol.uppercase(Locale.US)}",
+            preset = null,
+            isArabic = isArabic,
+            onConfirmDelete = {
+                deletingHolding = null
+                onRemoveHolding(targetHolding.id)
+            },
+            onDismiss = { deletingHolding = null }
         )
     }
 
@@ -335,7 +350,7 @@ fun BinanceWalletScreen(
                                     initialNote = holding.note
                                 )
                             },
-                            onDeleteClick = { onRemoveHolding(holding.id) },
+                            onDeleteClick = { deletingHolding = holding },
                             onConvertClick = { convertTarget = holding }
                         )
                     }
@@ -447,7 +462,7 @@ fun BinanceWalletScreen(
                                 initialNote = holding.note
                             )
                         },
-                        onDeleteClick = { onRemoveHolding(holding.id) },
+                        onDeleteClick = { deletingHolding = holding },
                         onConvertClick = { convertTarget = holding }
                     )
                 }

@@ -88,7 +88,7 @@ import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.ArabicStrings
 import com.example.ui.theme.LiquidGlassTheme
 import com.example.ui.theme.LocalScreenshotProtection
-import com.example.ui.theme.ProvideOpaqueSettingsSurface
+import com.example.ui.components.ProvideFullBlurDialogSurface
 import com.example.ui.theme.solidOver
 import com.example.update.AppUpdateManager
 import kotlin.math.PI
@@ -202,9 +202,10 @@ fun PermissionsOnboardingDialog(
     VaultixEdgeToEdgeDialog(
         onDismissRequest = onSkip,
         dismissOnBackPress = true,
-        securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff
+        securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff,
+        useFallbackScrim = false
     ) {
-        ProvideOpaqueSettingsSurface {
+        ProvideFullBlurDialogSurface {
             val colors = LiquidGlassTheme.colors
             val dialogBg = if (isDark) Color(0xFF0A111D) else colors.dialogBackground
             CompositionLocalProvider(

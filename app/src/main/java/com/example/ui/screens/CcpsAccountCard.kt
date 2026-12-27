@@ -89,7 +89,6 @@ import kotlinx.coroutines.delay
 internal fun CcpAccountCard(
     account: CcpAccountEntry,
     isExpanded: Boolean,
-    isSelected: Boolean,
     isDigitsVisible: Boolean,
     isStealth: Boolean,
     isArabic: Boolean,
@@ -162,7 +161,6 @@ internal fun CcpAccountCard(
 
     val borderCol by animateColorAsState(
         targetValue = when {
-            isSelected -> brandPrimary
             holdAnim.value > 0.05f -> brandPrimary
             account.isPinned -> colors.adaptiveAmber.copy(alpha = if (colors.isDark) 0.65f else 0.72f)
             else -> colors.glassBorder
@@ -170,11 +168,7 @@ internal fun CcpAccountCard(
         animationSpec = tween(220),
         label = "ccp_card_border"
     )
-    val cardBackground = if (isSelected) {
-        brandPrimary.copy(alpha = if (colors.isDark) 0.14f else 0.08f).compositeOver(colors.glassCard)
-    } else {
-        colors.glassCard
-    }
+    val cardBackground = colors.glassCard
 
     GlassCard(
         modifier = Modifier
@@ -189,11 +183,7 @@ internal fun CcpAccountCard(
         cornerRadius = 18.dp,
         backgroundColor = cardBackground,
         borderColor = borderCol,
-        borderWidth = when {
-            isSelected -> 1.85.dp
-            account.isPinned || holdAnim.value > 0.05f -> 1.35.dp
-            else -> 1.dp
-        },
+        borderWidth = if (account.isPinned || holdAnim.value > 0.05f) 1.35.dp else 1.dp,
         breathingGlow = false
     ) {
         Column(
@@ -243,18 +233,6 @@ internal fun CcpAccountCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-
-                    AnimatedVisibility(visible = isSelected) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = if (isArabic) "محدد" else "Selected",
-                                tint = brandPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
 
                     Spacer(modifier = Modifier.width(8.dp))
 

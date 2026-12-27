@@ -93,7 +93,6 @@ internal fun VaultKeyRowCard(
     analysis: PasswordAnalysis,
     isVisible: Boolean,
     isExpanded: Boolean,
-    isSelected: Boolean,
     isStealth: Boolean,
     isArabic: Boolean,
     onToggleExpand: () -> Unit,
@@ -156,7 +155,6 @@ internal fun VaultKeyRowCard(
 
     val borderCol by animateColorAsState(
         targetValue = when {
-            isSelected -> brandPrimary
             holdAnim.value > 0.05f -> brandPrimary
             entry.isPinned -> colors.adaptiveAmber.copy(alpha = if (colors.isDark) 0.65f else 0.72f)
             else -> colors.glassBorder
@@ -164,11 +162,7 @@ internal fun VaultKeyRowCard(
         animationSpec = tween(220),
         label = "key_card_border"
     )
-    val cardBackground = if (isSelected) {
-        brandPrimary.copy(alpha = if (colors.isDark) 0.14f else 0.08f).compositeOver(colors.glassCard)
-    } else {
-        colors.glassCard
-    }
+    val cardBackground = colors.glassCard
 
     GlassCard(
         modifier = Modifier
@@ -183,11 +177,7 @@ internal fun VaultKeyRowCard(
         cornerRadius = 18.dp,
         backgroundColor = cardBackground,
         borderColor = borderCol,
-        borderWidth = when {
-            isSelected -> 1.85.dp
-            entry.isPinned || holdAnim.value > 0.05f -> 1.35.dp
-            else -> 1.dp
-        },
+        borderWidth = if (entry.isPinned || holdAnim.value > 0.05f) 1.35.dp else 1.dp,
         breathingGlow = false
     ) {
         Column(
@@ -237,18 +227,6 @@ internal fun VaultKeyRowCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-
-                    AnimatedVisibility(visible = isSelected) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = if (isArabic) "محدد" else "Selected",
-                                tint = brandPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
 
                     Spacer(modifier = Modifier.width(8.dp))
 

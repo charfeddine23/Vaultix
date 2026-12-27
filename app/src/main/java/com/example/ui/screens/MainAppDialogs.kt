@@ -17,11 +17,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -35,6 +42,7 @@ import com.example.data.VaultAppPreset
 import com.example.ui.components.GlassBackground
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassCard
+import com.example.ui.components.ProvideFullBlurDialogSurface
 import com.example.ui.components.SafeCenteredDialogBackdrop
 import com.example.ui.components.VaultAppEmblemBadge
 import com.example.ui.components.VaultixEdgeToEdgeDialog
@@ -106,68 +114,89 @@ internal fun CloudSessionRestoringScreen(
 internal fun ContextualVaultItemDeleteDialog(
     title: String,
     subtitle: String,
-    preset: VaultAppPreset,
+    preset: VaultAppPreset? = null,
     isArabic: Boolean,
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LiquidGlassTheme.colors
-    val primary = preset.primaryColor()
+    val primary = preset?.primaryColor() ?: colors.adaptiveRose
     val isScreenshotProtected = LocalScreenshotProtection.current
 
     VaultixEdgeToEdgeDialog(
         onDismissRequest = onDismiss,
-        securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff
+        securePolicy = if (isScreenshotProtected) SecureFlagPolicy.SecureOn else SecureFlagPolicy.SecureOff,
+        useFallbackScrim = false
     ) {
-        CompositionLocalProvider(
-            LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
-        ) {
-            SafeCenteredDialogBackdrop(
-                onDismiss = onDismiss,
-                horizontalPadding = 20.dp,
-                verticalPadding = 16.dp,
-                maxWidth = 400.dp
-            ) { _ ->
-                GlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("contextual_vault_delete_dialog"),
-                    shape = RoundedCornerShape(24.dp),
-                    backgroundColor = colors.dialogBackground,
-                    borderColor = colors.adaptiveRose.copy(alpha = 0.55f)
-                ) {
-                    Column(
+        ProvideFullBlurDialogSurface {
+            val modalColors = LiquidGlassTheme.colors
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+            ) {
+                SafeCenteredDialogBackdrop(
+                    onDismiss = onDismiss,
+                    horizontalPadding = 20.dp,
+                    verticalPadding = 16.dp,
+                    maxWidth = 400.dp
+                ) { _ ->
+                    GlassCard(
                         modifier = Modifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(18.dp)
+                            .fillMaxWidth()
+                            .testTag("contextual_vault_delete_dialog"),
+                        shape = RoundedCornerShape(24.dp),
+                        backgroundColor = modalColors.dialogBackground,
+                        borderColor = modalColors.adaptiveRose.copy(alpha = 0.55f)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(18.dp)
                         ) {
-                            VaultAppEmblemBadge(preset = preset, size = 44.dp, isArabic = isArabic)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = title,
-                                    color = colors.textPrimary,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (subtitle.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (preset != null) {
+                                    VaultAppEmblemBadge(preset = preset, size = 44.dp, isArabic = isArabic)
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(modalColors.adaptiveRose.copy(alpha = 0.16f))
+                                            .border(1.dp, modalColors.adaptiveRose.copy(alpha = 0.42f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = modalColors.adaptiveRose,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = subtitle,
-                                        color = primary,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        text = title,
+                                        color = modalColors.textPrimary,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (subtitle.isNotBlank()) {
+                                        Text(
+                                            text = subtitle,
+                                            color = primary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
-                        }
 
                         Spacer(modifier = Modifier.height(14.dp))
 
@@ -203,6 +232,7 @@ internal fun ContextualVaultItemDeleteDialog(
                                     .testTag("contextual_delete_confirm_button"),
                                 onClick = onConfirmDelete
                             )
+                        }
                         }
                     }
                 }

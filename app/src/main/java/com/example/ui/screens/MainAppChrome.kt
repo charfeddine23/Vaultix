@@ -76,16 +76,12 @@ internal fun MainAppTopBarHost(
     totalBalance: Double,
     userSettings: UserSettings,
     updateUiState: AppUpdateUiState,
-    hasContextualVaultActions: Boolean,
     onBackClick: () -> Unit,
     onMenuClick: () -> Unit,
     onOpenInsights: () -> Unit,
     onShieldClick: () -> Unit,
     onUpdateIndicatorClick: () -> Unit,
-    onToggleStealth: () -> Unit,
-    onContextualEdit: () -> Unit,
-    onContextualDelete: () -> Unit,
-    onClearContextualActions: () -> Unit
+    onToggleStealth: () -> Unit
 ) {
     val density = LocalDensity.current
     val isSubScreen = !isOnHubTabs
@@ -148,10 +144,6 @@ internal fun MainAppTopBarHost(
                     onToggleStealth = {
                         if (classicTopBarInteractionsEnabled) onToggleStealth()
                     },
-                    hasContextualActions = hasContextualVaultActions,
-                    onContextualEdit = onContextualEdit,
-                    onContextualDelete = onContextualDelete,
-                    onClearContextualActions = onClearContextualActions,
                     floatingGlass = !isDemoRoute && !isInOpaqueSettingsRoute && !isInsideCard,
                     solidOpaqueBackground = isInOpaqueSettingsRoute,
                     forceLightForeground = isDemoRoute && LiquidGlassTheme.colors.isDark

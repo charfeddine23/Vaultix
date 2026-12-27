@@ -32,7 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,6 +87,7 @@ fun AssetsManagementScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBackClick)
+    var deletingGoldItem by remember { mutableStateOf<GoldAssetHolding?>(null) }
 
     val isArabic = userSettings.language == "ar"
     val isStealth = LocalStealthMode.current
@@ -162,7 +166,9 @@ fun AssetsManagementScreen(
                             isStealth = isStealth,
                             onOpenAddGold = onOpenAddGold,
                             onEditItem = onOpenEditGold,
-                            onDeleteItem = onRemoveGoldHolding
+                            onDeleteItem = { id ->
+                                deletingGoldItem = goldSummary.items.firstOrNull { it.holding.id == id }?.holding
+                            }
                         )
                     }
                     item { Spacer(modifier = Modifier.height(dimens.spacingXl)) }
@@ -198,7 +204,9 @@ fun AssetsManagementScreen(
                         isStealth = isStealth,
                         onOpenAddGold = onOpenAddGold,
                         onEditItem = onOpenEditGold,
-                        onDeleteItem = onRemoveGoldHolding
+                        onDeleteItem = { id ->
+                            deletingGoldItem = goldSummary.items.firstOrNull { it.holding.id == id }?.holding
+                        }
                     )
                 }
 
@@ -216,6 +224,20 @@ fun AssetsManagementScreen(
                 item { Spacer(modifier = Modifier.height(dimens.spacingXl)) }
             }
         }
+    }
+
+    deletingGoldItem?.let { gold ->
+        ContextualVaultItemDeleteDialog(
+            title = gold.label.ifBlank { if (isArabic) "أصل ذهب" else "Gold Asset" },
+            subtitle = "${gold.grams} g • ${gold.karat}K",
+            preset = null,
+            isArabic = isArabic,
+            onConfirmDelete = {
+                deletingGoldItem = null
+                onRemoveGoldHolding(gold.id)
+            },
+            onDismiss = { deletingGoldItem = null }
+        )
     }
 }
 
