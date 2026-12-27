@@ -1,5 +1,5 @@
-const CACHE_NAME = "vaultix-web-v4";
-const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon-vaultix.svg"];
+const CACHE_NAME = "vaultix-web-v5";
+const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon-vaultix.svg", "/icon-vaultix-512.png", "/icon-vaultix-192.png", "/icon-vaultix-180.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

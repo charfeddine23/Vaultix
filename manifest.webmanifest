@@ -11,6 +11,18 @@
   "theme_color": "#0A0D1A",
   "icons": [
     {
+      "src": "/icon-vaultix-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-vaultix-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "/icon-vaultix.svg",
       "sizes": "any",
       "type": "image/svg+xml",

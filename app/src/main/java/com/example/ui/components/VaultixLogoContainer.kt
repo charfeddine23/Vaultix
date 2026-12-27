@@ -9,14 +9,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -92,8 +97,15 @@ fun VaultixLogoContainer(
             .padding(padding),
         contentAlignment = Alignment.Center
     ) {
+        val res = LocalContext.current.resources
+        val logoBitmap = remember(res) {
+            ImageBitmap.imageResource(res, R.drawable.vaultix_brand_logo)
+        }
+        val logoPainter = remember(logoBitmap) {
+            BitmapPainter(logoBitmap, filterQuality = FilterQuality.High)
+        }
         Image(
-            painter = painterResource(id = R.drawable.vaultix_brand_logo),
+            painter = logoPainter,
             contentDescription = APP_NAME,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit
