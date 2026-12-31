@@ -11,12 +11,20 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    function isOwnedBy(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function isValidTimestamp(ts) {
       return ts is timestamp && ts <= request.time;
+    }
+
+    function hasValidTimestamps(data) {
+      return isValidTimestamp(data.createdAt) && isValidTimestamp(data.updatedAt);
     }
 
     function canKeepOrRepairMeta(existingData, incomingData) {
@@ -36,8 +44,7 @@ service cloud.firestore {
 
     function isValidDeveloperEmail(email) {
       return email is string &&
-             email.size() >= 5 &&
-             email.size() <= 254 &&
+             email.size() >= 5 && email.size() <= 254 &&
              email == email.lower() &&
              email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
     }
@@ -50,20 +57,115 @@ service cloud.firestore {
       );
     }
 
+    // Reusable field allow-lists (keeps create/update strictly synchronized)
+    function userProfileKeys() {
+      return [
+        'userId', 'firstName', 'lastName', 'displayName', 'email', 'photoUrl',
+        'localUsername', 'localWilayaCode', 'localWilayaName', 'localCommuneName',
+        'language', 'themeMode', 'designStyle', 'lastSyncedAt', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    function transactionKeys() {
+      return [
+        'userId', 'type', 'amount', 'category', 'title', 'note',
+        'dateMillis', 'salaryCredit', 'paidFromSavings', 'sourceSmsId', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    function debtKeys() {
+      return [
+        'userId', 'type', 'personName', 'amount', 'note', 'dueDateMillis',
+        'autoPayOnDueDate', 'paid', 'paidDateMillis', 'createdDateMillis',
+        'recurringMonthlyInstallment', 'monthlyInstallmentAmount',
+        'installmentDayOfMonth', 'remainingAmount',
+        'lastInstallmentCreditedMonth', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    function primaryKeys() {
+      return [
+        'userId', 'salaryAmount', 'salaryPayday', 'salaryEmployer', 'salaryAutoCredit',
+        'lastCreditedMonthYear', 'biometricEnabled', 'autoLockTimeoutSeconds',
+        'hasCompletedPermissionsOnboarding',
+        'savingsWalletBalance', 'savingsExternalBalance', 'savingsGoalAmount', 'savingsHistoryJson',
+        'includeAssetsInSavingsTotal', 'goldAssetHoldingsJson', 'binanceHoldingsJson',
+        'cardHubOrderJson', 'classicCardBankStyle', 'classicCardHolderName',
+        'classicCardExpiry', 'visaCardProvider', 'visaCardHolderName', 'visaCardExpiry', 'visaCardBalance',
+        'thirdCardEnabled', 'thirdCardProvider', 'thirdCardHolderName', 'thirdCardExpiry', 'thirdCardBalance',
+        'firstName', 'lastName', 'localUsername', 'localWilayaCode', 'localWilayaName', 'localCommuneName',
+        'language', 'themeMode', 'designStyle', 'stealthMode',
+        'breathingGlowEnabled', 'screenshotProtectionEnabled',
+        'amoledBlackEnabled', 'glassIntensity', 'cornerStyle', 'fontStylePreference', 'tabularNumbersEnabled',
+        'layoutDensity', 'reduceMotionEnabled', 'powerSavingModeEnabled', 'hapticFeedbackEnabled',
+        'stealthOnLaunch', 'liquidGlassLabEnabled', 'liquidGlassCornerRadiusDp', 'liquidGlassBlurRadiusDp',
+        'liquidGlassRefractionStrength', 'liquidGlassEdgeFalloff', 'liquidGlassLensZoom',
+        'liquidGlassRefractionCurve', 'liquidGlassChromaticDispersion', 'liquidGlassSpecularStrength',
+        'liquidGlassTintAlpha', 'liquidGlassAccentGlowAlpha', 'lastBackupTimestamp', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    function assetsKeys() {
+      return [
+        'userId', 'goldAssetHoldingsJson', 'binanceHoldingsJson', 'binancePricesJson',
+        'binanceLastPriceSyncMillis', 'squareMarketSnapshotJson', 'squareLastPriceSyncMillis',
+        'squareDailyBaselineJson', 'squarePinnedIdsJson', 'squareSyncIntervalMinutes',
+        'squareEnabledSourceIdsJson', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    function smsSyncKeys() {
+      return [
+        'userId', 'baridiMobSmsSyncEnabled', 'pendingSmsSuggestionsJson',
+        'processedSmsKeysJson', 'smsSyncBaselineTimestampMillis',
+        'latestSmsBalanceAmount', 'latestSmsBalanceUpdatedAt', 'smsBalanceHistoryJson',
+        'detectedSmsTaxesJson', 'detectedFailedSmsTransactionsJson',
+        'dismissedFailedSmsIdsJson', 'autoAddTaxesEnabled', 'autoAddTaxesBaselineMillis',
+        'createdAt', 'updatedAt'
+      ];
+    }
+
+    function secretsKeys() {
+      return ['userId', 'format', 'envelopeJson', 'createdAt', 'updatedAt'];
+    }
+
+    function archivedSmsKeys() {
+      return [
+        'userId', 'smsId', 'sender', 'encryptedRawBody',
+        'receivedAtMillis', 'capturedAtMillis', 'captureSource',
+        'extractedBalance', 'extractedTxAmount', 'extractedExpense',
+        'hasExplicitFeeKeyword', 'matchedRule', 'studyStatus', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    function encryptedBackupKeys() {
+      return ['userId', 'format', 'envelopeJson', 'appVersion', 'createdAt', 'updatedAt'];
+    }
+
+    function webStateKeys() {
+      return [
+        'userId', 'schemaVersion', 'baseBalance', 'selectedCard',
+        'card1', 'card2', 'transactions', 'vaultSummary',
+        'encryptedSecretsEnvelope', 'themeMode', 'uiLang', 'stealthMode', 'createdAt', 'updatedAt'
+      ];
+    }
+
+    function errorReportKeys() {
+      return [
+        'userId', 'errorType', 'message', 'stackTrace', 'source',
+        'screen', 'appVersion', 'androidVersion', 'deviceModel',
+        'fingerprint', 'status', 'createdAt', 'updatedAt'
+      ];
+    }
+
     function isValidAppUser(data, userId) {
-      return data.userId is string &&
-             data.userId == userId &&
-             data.userId == request.auth.uid &&
-             data.appVersion is string &&
-             data.appVersion.size() >= 1 &&
-             data.appVersion.size() <= 32 &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.lastSeenAt);
+      return isOwnedBy(data, userId) &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+             isValidTimestamp(data.createdAt) && isValidTimestamp(data.lastSeenAt);
     }
 
     function isValidErrorReportCreate(data) {
-      return data.userId is string &&
-             data.userId == request.auth.uid &&
+      return data.userId is string && data.userId == request.auth.uid &&
              data.errorType is string && data.errorType.size() >= 1 && data.errorType.size() <= 120 &&
              data.message is string && data.message.size() <= 600 &&
              data.stackTrace is string && data.stackTrace.size() <= 3500 &&
@@ -73,15 +175,11 @@ service cloud.firestore {
              data.androidVersion is string && data.androidVersion.size() <= 32 &&
              data.deviceModel is string && data.deviceModel.size() <= 80 &&
              data.fingerprint is string && data.fingerprint.size() >= 1 && data.fingerprint.size() <= 64 &&
-             data.status == 'OPEN' &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+             data.status == 'OPEN' && hasValidTimestamps(data);
     }
 
     function isValidUserProfile(data, userId) {
-      return data.userId is string &&
-             data.userId == userId &&
-             data.userId == request.auth.uid &&
+      return isOwnedBy(data, userId) &&
              (!('firstName' in data) || (data.firstName is string && data.firstName.size() <= 80)) &&
              (!('lastName' in data) || (data.lastName is string && data.lastName.size() <= 80)) &&
              (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
@@ -94,39 +192,30 @@ service cloud.firestore {
              (!('language' in data) || data.language in ['en', 'ar']) &&
              (!('themeMode' in data) || data.themeMode in ['DARK', 'LIGHT', 'SYSTEM']) &&
              (!('designStyle' in data) || (data.designStyle is string && data.designStyle.size() <= 64)) &&
-             isValidTimestamp(data.lastSyncedAt) &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+             isValidTimestamp(data.lastSyncedAt) && hasValidTimestamps(data);
     }
 
     function isValidTransaction(data, userId) {
-      return data.userId is string &&
-             data.userId == userId &&
-             data.userId == request.auth.uid &&
+      return isOwnedBy(data, userId) &&
              data.type in ['INCOME', 'EXPENSE'] &&
              data.amount is number && data.amount >= 0 &&
              data.category is string && data.category.size() >= 1 && data.category.size() <= 64 &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
              data.note is string && data.note.size() <= 500 &&
              data.dateMillis is int && data.dateMillis >= 0 &&
-              data.salaryCredit is bool &&
-              data.paidFromSavings is bool &&
-              (!('sourceSmsId' in data) || (data.sourceSmsId is string && data.sourceSmsId.size() <= 128)) &&
-              isValidTimestamp(data.createdAt) &&
-              isValidTimestamp(data.updatedAt);
+             data.salaryCredit is bool && data.paidFromSavings is bool &&
+             (!('sourceSmsId' in data) || (data.sourceSmsId is string && data.sourceSmsId.size() <= 128)) &&
+             hasValidTimestamps(data);
     }
 
     function isValidDebt(data, userId) {
-      return data.userId is string &&
-             data.userId == userId &&
-             data.userId == request.auth.uid &&
+      return isOwnedBy(data, userId) &&
              data.type in ['OWED_BY_ME', 'OWED_TO_ME'] &&
              data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 120 &&
              data.amount is number && data.amount >= 0 &&
              data.note is string && data.note.size() <= 500 &&
              data.dueDateMillis is int && data.dueDateMillis >= 0 &&
-             data.autoPayOnDueDate is bool &&
-             data.paid is bool &&
+             data.autoPayOnDueDate is bool && data.paid is bool &&
              (!('paidDateMillis' in data) || (data.paidDateMillis is int && data.paidDateMillis >= 0)) &&
              data.createdDateMillis is int && data.createdDateMillis >= 0 &&
              data.recurringMonthlyInstallment is bool &&
@@ -134,8 +223,7 @@ service cloud.firestore {
              data.installmentDayOfMonth is int && data.installmentDayOfMonth >= 1 && data.installmentDayOfMonth <= 31 &&
              data.remainingAmount is number && data.remainingAmount >= 0 &&
              data.lastInstallmentCreditedMonth is string && data.lastInstallmentCreditedMonth.size() <= 20 &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+             hasValidTimestamps(data);
     }
 
     function isValidPrimaryCore(d, userId) {
@@ -182,18 +270,12 @@ service cloud.firestore {
       let wn = d.get('localWilayaName', '');
       let cn = d.get('localCommuneName', '');
       let backupTs = d.get('lastBackupTimestamp', 0);
-      return fn is string && fn.size() <= 80 &&
-             ln is string && ln.size() <= 80 &&
-             lu is string && lu.size() <= 80 &&
-             wc is string && wc.size() <= 10 &&
-             wn is string && wn.size() <= 100 &&
-             cn is string && cn.size() <= 100 &&
-             d.language in ['en', 'ar'] &&
-             d.themeMode in ['DARK', 'LIGHT', 'SYSTEM'] &&
+      return fn is string && fn.size() <= 80 && ln is string && ln.size() <= 80 &&
+             lu is string && lu.size() <= 80 && wc is string && wc.size() <= 10 &&
+             wn is string && wn.size() <= 100 && cn is string && cn.size() <= 100 &&
+             d.language in ['en', 'ar'] && d.themeMode in ['DARK', 'LIGHT', 'SYSTEM'] &&
              d.designStyle is string && d.designStyle.size() <= 64 &&
-             d.stealthMode is bool &&
-             d.breathingGlowEnabled is bool &&
-             d.screenshotProtectionEnabled is bool &&
+             d.stealthMode is bool && d.breathingGlowEnabled is bool && d.screenshotProtectionEnabled is bool &&
              d.get('amoledBlackEnabled', false) is bool &&
              d.get('glassIntensity', 'BALANCED') in ['TRANSLUCENT', 'BALANCED', 'SOLID'] &&
              d.get('cornerStyle', 'ROUNDED') in ['SHARP', 'MEDIUM', 'ROUNDED', 'PILL'] &&
@@ -205,9 +287,7 @@ service cloud.firestore {
              d.get('hapticFeedbackEnabled', true) is bool &&
              d.get('stealthOnLaunch', false) is bool &&
              d.get('liquidGlassLabEnabled', false) is bool &&
-             backupTs is int && backupTs >= 0 &&
-             isValidTimestamp(d.createdAt) &&
-             isValidTimestamp(d.updatedAt);
+             backupTs is int && backupTs >= 0 && hasValidTimestamps(d);
     }
 
     function isValidPrimaryGlass(d) {
@@ -221,22 +301,14 @@ service cloud.firestore {
       let s = d.get('liquidGlassSpecularStrength', 0.85);
       let t = d.get('liquidGlassTintAlpha', 0.40);
       let g = d.get('liquidGlassAccentGlowAlpha', 0.24);
-      return c >= 7.99 && c <= 36.01 &&
-             b >= 0.0 && b <= 34.01 &&
-             r >= 0.0 && r <= 28.01 &&
-             e >= 0.099 && e <= 0.601 &&
-             z >= 0.899 && z <= 1.151 &&
-             k >= 0.999 && k <= 4.001 &&
-             x >= 0.0 && x <= 0.301 &&
-             s >= 0.0 && s <= 1.401 &&
-             t >= 0.119 && t <= 0.781 &&
+      return c >= 7.99 && c <= 36.01 && b >= 0.0 && b <= 34.01 && r >= 0.0 && r <= 28.01 &&
+             e >= 0.099 && e <= 0.601 && z >= 0.899 && z <= 1.151 && k >= 0.999 && k <= 4.001 &&
+             x >= 0.0 && x <= 0.301 && s >= 0.0 && s <= 1.401 && t >= 0.119 && t <= 0.781 &&
              g >= 0.0 && g <= 0.501;
     }
 
     function isValidVaultAssets(data, userId) {
-      return data.userId is string &&
-             data.userId == userId &&
-             data.userId == request.auth.uid &&
+      return isOwnedBy(data, userId) &&
              data.goldAssetHoldingsJson is string && data.goldAssetHoldingsJson.size() <= 100000 &&
              data.binanceHoldingsJson is string && data.binanceHoldingsJson.size() <= 100000 &&
              data.binancePricesJson is string && data.binancePricesJson.size() <= 100000 &&
@@ -247,14 +319,11 @@ service cloud.firestore {
              data.squarePinnedIdsJson is string && data.squarePinnedIdsJson.size() <= 5000 &&
              data.squareSyncIntervalMinutes is int && data.squareSyncIntervalMinutes >= 0 && data.squareSyncIntervalMinutes <= 1440 &&
              data.squareEnabledSourceIdsJson is string && data.squareEnabledSourceIdsJson.size() <= 5000 &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+             hasValidTimestamps(data);
     }
 
     function isValidVaultSmsSync(data, userId) {
-      return data.userId is string &&
-             data.userId == userId &&
-             data.userId == request.auth.uid &&
+      return isOwnedBy(data, userId) &&
              data.baridiMobSmsSyncEnabled is bool &&
              data.pendingSmsSuggestionsJson is string && data.pendingSmsSuggestionsJson.size() <= 180000 &&
              data.processedSmsKeysJson is string && data.processedSmsKeysJson.size() <= 100000 &&
@@ -267,24 +336,18 @@ service cloud.firestore {
              data.dismissedFailedSmsIdsJson is string && data.dismissedFailedSmsIdsJson.size() <= 50000 &&
              data.autoAddTaxesEnabled is bool &&
              data.autoAddTaxesBaselineMillis is int && data.autoAddTaxesBaselineMillis >= 0 &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+             hasValidTimestamps(data);
     }
 
     function isValidVaultSecrets(data, userId) {
-      return data.userId is string &&
-             data.userId == userId &&
-             data.userId == request.auth.uid &&
+      return isOwnedBy(data, userId) &&
              data.format == 'VAULTIX_CLOUD_SECRETS_V1' &&
              data.envelopeJson is string && data.envelopeJson.size() >= 1 && data.envelopeJson.size() <= 950000 &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+             hasValidTimestamps(data);
     }
 
     function isValidArchivedSms(data, userId) {
-      return data.userId is string &&
-             data.userId == userId &&
-             data.userId == request.auth.uid &&
+      return isOwnedBy(data, userId) &&
              data.smsId is string && data.smsId.size() >= 1 && data.smsId.size() <= 256 &&
              data.sender is string && data.sender.size() <= 120 &&
              data.encryptedRawBody is string && data.encryptedRawBody.size() <= 12000 &&
@@ -297,29 +360,23 @@ service cloud.firestore {
              data.hasExplicitFeeKeyword is bool &&
              data.matchedRule is string && data.matchedRule.size() >= 1 && data.matchedRule.size() <= 64 &&
              data.studyStatus is string && data.studyStatus.size() >= 1 && data.studyStatus.size() <= 32 &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+             hasValidTimestamps(data);
     }
 
     function isValidEncryptedBackup(data, userId) {
-      return data.userId is string &&
-             data.userId == userId &&
-             data.userId == request.auth.uid &&
+      return isOwnedBy(data, userId) &&
              data.format == 'VAULTIX_ENC_V1' &&
              data.envelopeJson is string && data.envelopeJson.size() >= 1 && data.envelopeJson.size() <= 750000 &&
              data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+             hasValidTimestamps(data);
     }
 
     function isValidWebCard1(c) {
       return c is map &&
              c.keys().hasAll(['label', 'holder', 'last4', 'expiry']) &&
              c.keys().hasOnly(['label', 'holder', 'last4', 'expiry']) &&
-             c.label is string && c.label.size() <= 60 &&
-             c.holder is string && c.holder.size() <= 80 &&
-             c.last4 is string && c.last4.size() <= 4 &&
-             c.expiry is string && c.expiry.size() <= 16;
+             c.label is string && c.label.size() <= 60 && c.holder is string && c.holder.size() <= 80 &&
+             c.last4 is string && c.last4.size() <= 4 && c.expiry is string && c.expiry.size() <= 16;
     }
 
     function isValidWebCard2(c) {
@@ -327,10 +384,8 @@ service cloud.firestore {
              c.keys().hasAll(['provider', 'holder', 'last4', 'expiry', 'currency']) &&
              c.keys().hasOnly(['provider', 'holder', 'last4', 'expiry', 'currency']) &&
              c.provider in ['VISA', 'REDOTPAY', 'BYBIT', 'BINANCE'] &&
-             c.holder is string && c.holder.size() <= 80 &&
-             c.last4 is string && c.last4.size() <= 4 &&
-             c.expiry is string && c.expiry.size() <= 16 &&
-             c.currency in ['USD', 'EUR', 'USDT', 'DZD'];
+             c.holder is string && c.holder.size() <= 80 && c.last4 is string && c.last4.size() <= 4 &&
+             c.expiry is string && c.expiry.size() <= 16 && c.currency in ['USD', 'EUR', 'USDT', 'DZD'];
     }
 
     function isValidWebVaultSummary(s) {
@@ -344,16 +399,9 @@ service cloud.firestore {
     function isValidWebEnvelope(env) {
       return env == null ||
              (env is map &&
-              env.keys().hasAll([
-                'format', 'kdf', 'iterations', 'saltB64', 'ivB64',
-                'ciphertextB64', 'pinVerifierB64', 'updatedEpochMs'
-              ]) &&
-              env.keys().hasOnly([
-                'format', 'kdf', 'iterations', 'saltB64', 'ivB64',
-                'ciphertextB64', 'pinVerifierB64', 'updatedEpochMs'
-              ]) &&
-              env.format == 'VAULTIX_WEB_GCM_V1' &&
-              env.kdf == 'PBKDF2-SHA256' &&
+              env.keys().hasAll(['format', 'kdf', 'iterations', 'saltB64', 'ivB64', 'ciphertextB64', 'pinVerifierB64', 'updatedEpochMs']) &&
+              env.keys().hasOnly(['format', 'kdf', 'iterations', 'saltB64', 'ivB64', 'ciphertextB64', 'pinVerifierB64', 'updatedEpochMs']) &&
+              env.format == 'VAULTIX_WEB_GCM_V1' && env.kdf == 'PBKDF2-SHA256' &&
               env.iterations is int && env.iterations >= 100000 && env.iterations <= 1000000 &&
               env.saltB64 is string && env.saltB64.size() >= 16 && env.saltB64.size() <= 128 &&
               env.ivB64 is string && env.ivB64.size() >= 12 && env.ivB64.size() <= 64 &&
@@ -363,144 +411,71 @@ service cloud.firestore {
     }
 
     function isValidWebVaultState(data, userId) {
-      return data.userId is string &&
-             data.userId == userId &&
-             data.userId == request.auth.uid &&
+      return isOwnedBy(data, userId) &&
              data.schemaVersion is int && data.schemaVersion == 1 &&
              data.baseBalance is number && data.baseBalance >= 0 &&
              data.selectedCard in ['EDAHABIA', 'GLOBAL'] &&
-             isValidWebCard1(data.card1) &&
-             isValidWebCard2(data.card2) &&
+             isValidWebCard1(data.card1) && isValidWebCard2(data.card2) &&
              data.transactions is list && data.transactions.size() <= 500 &&
              isValidWebVaultSummary(data.vaultSummary) &&
              isValidWebEnvelope(data.encryptedSecretsEnvelope) &&
-             data.themeMode in ['DARK', 'LIGHT'] &&
-             data.uiLang in ['en', 'ar'] &&
-             data.stealthMode is bool &&
-             isValidTimestamp(data.createdAt) &&
-             isValidTimestamp(data.updatedAt);
+             data.themeMode in ['DARK', 'LIGHT'] && data.uiLang in ['en', 'ar'] &&
+             data.stealthMode is bool && hasValidTimestamps(data);
     }
 
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if isOwner(userId);
-
-      allow create: if isOwner(userId) &&
-                       isValidId(userId) &&
+      allow create: if isOwner(userId) && isValidId(userId) &&
                        request.resource.data.keys().hasAll(['userId', 'lastSyncedAt', 'createdAt', 'updatedAt']) &&
-                       request.resource.data.keys().hasOnly([
-                         'userId', 'firstName', 'lastName', 'displayName', 'email', 'photoUrl',
-                         'localUsername', 'localWilayaCode', 'localWilayaName', 'localCommuneName',
-                         'language', 'themeMode', 'designStyle',
-                         'lastSyncedAt', 'createdAt', 'updatedAt'
-                       ]) &&
+                       request.resource.data.keys().hasOnly(userProfileKeys()) &&
                        isValidUserProfile(request.resource.data, userId);
-
-      allow update: if isOwner(userId) &&
-                       isValidId(userId) &&
+      allow update: if isOwner(userId) && isValidId(userId) &&
                        canKeepOrRepairMeta(resource.data, request.resource.data) &&
                        isValidUserProfile(request.resource.data, userId) &&
-                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                         'userId', 'firstName', 'lastName', 'displayName', 'email', 'photoUrl',
-                         'localUsername', 'localWilayaCode', 'localWilayaName', 'localCommuneName',
-                         'language', 'themeMode', 'designStyle',
-                         'lastSyncedAt', 'createdAt', 'updatedAt'
-                       ]);
-
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(userProfileKeys());
       allow delete: if isOwner(userId) && isValidId(userId);
 
       match /transactions/{transactionId} {
         allow get: if isOwner(userId) && isValidId(transactionId);
         allow list: if isOwner(userId);
-
-        allow create: if isOwner(userId) &&
-                         isValidId(transactionId) &&
+        allow create: if isOwner(userId) && isValidId(transactionId) &&
                          request.resource.data.keys().hasAll([
                            'userId', 'type', 'amount', 'category', 'title', 'note',
                            'dateMillis', 'salaryCredit', 'paidFromSavings', 'createdAt', 'updatedAt'
                          ]) &&
-                         request.resource.data.keys().hasOnly([
-                           'userId', 'type', 'amount', 'category', 'title', 'note',
-                           'dateMillis', 'salaryCredit', 'paidFromSavings', 'sourceSmsId', 'createdAt', 'updatedAt'
-                         ]) &&
+                         request.resource.data.keys().hasOnly(transactionKeys()) &&
                          isValidTransaction(request.resource.data, userId);
-
-        allow update: if isOwner(userId) &&
-                         isValidId(transactionId) &&
+        allow update: if isOwner(userId) && isValidId(transactionId) &&
                          canKeepOrRepairMeta(resource.data, request.resource.data) &&
                          isValidTransaction(request.resource.data, userId) &&
-                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                           'userId', 'type', 'amount', 'category', 'title', 'note',
-                           'dateMillis', 'salaryCredit', 'paidFromSavings', 'sourceSmsId', 'createdAt', 'updatedAt'
-                         ]);
-
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(transactionKeys());
         allow delete: if isOwner(userId) && isValidId(transactionId);
       }
 
       match /debts/{debtId} {
         allow get: if isOwner(userId) && isValidId(debtId);
         allow list: if isOwner(userId);
-
-        allow create: if isOwner(userId) &&
-                         isValidId(debtId) &&
+        allow create: if isOwner(userId) && isValidId(debtId) &&
                          request.resource.data.keys().hasAll([
                            'userId', 'type', 'personName', 'amount', 'note', 'dueDateMillis',
-                           'autoPayOnDueDate', 'paid', 'createdDateMillis',
-                           'recurringMonthlyInstallment', 'monthlyInstallmentAmount',
-                           'installmentDayOfMonth', 'remainingAmount',
+                           'autoPayOnDueDate', 'paid', 'createdDateMillis', 'recurringMonthlyInstallment',
+                           'monthlyInstallmentAmount', 'installmentDayOfMonth', 'remainingAmount',
                            'lastInstallmentCreditedMonth', 'createdAt', 'updatedAt'
                          ]) &&
-                         request.resource.data.keys().hasOnly([
-                           'userId', 'type', 'personName', 'amount', 'note', 'dueDateMillis',
-                           'autoPayOnDueDate', 'paid', 'paidDateMillis', 'createdDateMillis',
-                           'recurringMonthlyInstallment', 'monthlyInstallmentAmount',
-                           'installmentDayOfMonth', 'remainingAmount',
-                           'lastInstallmentCreditedMonth', 'createdAt', 'updatedAt'
-                         ]) &&
+                         request.resource.data.keys().hasOnly(debtKeys()) &&
                          isValidDebt(request.resource.data, userId);
-
-        allow update: if isOwner(userId) &&
-                         isValidId(debtId) &&
+        allow update: if isOwner(userId) && isValidId(debtId) &&
                          canKeepOrRepairMeta(resource.data, request.resource.data) &&
                          isValidDebt(request.resource.data, userId) &&
-                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                           'userId', 'type', 'personName', 'amount', 'note', 'dueDateMillis',
-                           'autoPayOnDueDate', 'paid', 'paidDateMillis', 'createdDateMillis',
-                           'recurringMonthlyInstallment', 'monthlyInstallmentAmount',
-                           'installmentDayOfMonth', 'remainingAmount',
-                           'lastInstallmentCreditedMonth', 'createdAt', 'updatedAt'
-                         ]);
-
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(debtKeys());
         allow delete: if isOwner(userId) && isValidId(debtId);
       }
 
       match /vault_settings/primary {
         allow get: if isOwner(userId);
-
         allow create: if isOwner(userId) &&
-                         request.resource.data.keys().hasOnly([
-                           'userId', 'salaryAmount', 'salaryPayday', 'salaryEmployer', 'salaryAutoCredit',
-                           'lastCreditedMonthYear', 'biometricEnabled', 'autoLockTimeoutSeconds',
-                           'hasCompletedPermissionsOnboarding',
-                           'savingsWalletBalance', 'savingsExternalBalance', 'savingsGoalAmount', 'savingsHistoryJson',
-                           'includeAssetsInSavingsTotal', 'goldAssetHoldingsJson', 'binanceHoldingsJson',
-                           'cardHubOrderJson', 'classicCardBankStyle', 'classicCardHolderName',
-                           'classicCardExpiry', 'visaCardProvider', 'visaCardHolderName', 'visaCardExpiry', 'visaCardBalance',
-                           'thirdCardEnabled', 'thirdCardProvider', 'thirdCardHolderName', 'thirdCardExpiry', 'thirdCardBalance',
-                           'firstName', 'lastName',
-                           'localUsername', 'localWilayaCode', 'localWilayaName', 'localCommuneName',
-                           'language', 'themeMode', 'designStyle', 'stealthMode',
-                           'breathingGlowEnabled', 'screenshotProtectionEnabled',
-                           'amoledBlackEnabled', 'glassIntensity',
-                           'cornerStyle', 'fontStylePreference', 'tabularNumbersEnabled',
-                           'layoutDensity', 'reduceMotionEnabled', 'powerSavingModeEnabled', 'hapticFeedbackEnabled',
-                           'stealthOnLaunch',
-                           'liquidGlassLabEnabled', 'liquidGlassCornerRadiusDp', 'liquidGlassBlurRadiusDp',
-                           'liquidGlassRefractionStrength', 'liquidGlassEdgeFalloff', 'liquidGlassLensZoom',
-                           'liquidGlassRefractionCurve', 'liquidGlassChromaticDispersion', 'liquidGlassSpecularStrength',
-                           'liquidGlassTintAlpha', 'liquidGlassAccentGlowAlpha',
-                           'lastBackupTimestamp', 'createdAt', 'updatedAt'
-                         ]) &&
+                         request.resource.data.keys().hasOnly(primaryKeys()) &&
                          request.resource.data.keys().hasAll([
                            'userId', 'salaryAmount', 'salaryPayday', 'salaryEmployer', 'salaryAutoCredit',
                            'savingsWalletBalance', 'savingsGoalAmount', 'savingsHistoryJson',
@@ -509,224 +484,101 @@ service cloud.firestore {
                            'classicCardExpiry', 'visaCardProvider', 'visaCardHolderName', 'visaCardExpiry',
                            'thirdCardEnabled', 'thirdCardProvider', 'thirdCardHolderName', 'thirdCardExpiry',
                            'language', 'themeMode', 'designStyle', 'stealthMode',
-                           'breathingGlowEnabled', 'screenshotProtectionEnabled',
-                           'createdAt', 'updatedAt'
+                           'breathingGlowEnabled', 'screenshotProtectionEnabled', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidPrimaryCore(request.resource.data, userId) &&
                          isValidPrimaryPrefs(request.resource.data) &&
                          isValidPrimaryGlass(request.resource.data);
-
         allow update: if isOwner(userId) &&
                          canKeepOrRepairMeta(resource.data, request.resource.data) &&
-                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                           'userId', 'salaryAmount', 'salaryPayday', 'salaryEmployer', 'salaryAutoCredit',
-                           'lastCreditedMonthYear', 'biometricEnabled', 'autoLockTimeoutSeconds',
-                           'hasCompletedPermissionsOnboarding',
-                           'savingsWalletBalance', 'savingsExternalBalance', 'savingsGoalAmount', 'savingsHistoryJson',
-                           'includeAssetsInSavingsTotal', 'goldAssetHoldingsJson', 'binanceHoldingsJson',
-                           'cardHubOrderJson', 'classicCardBankStyle', 'classicCardHolderName',
-                           'classicCardExpiry', 'visaCardProvider', 'visaCardHolderName', 'visaCardExpiry', 'visaCardBalance',
-                           'thirdCardEnabled', 'thirdCardProvider', 'thirdCardHolderName', 'thirdCardExpiry', 'thirdCardBalance',
-                           'firstName', 'lastName',
-                           'localUsername', 'localWilayaCode', 'localWilayaName', 'localCommuneName',
-                           'language', 'themeMode', 'designStyle', 'stealthMode',
-                           'breathingGlowEnabled', 'screenshotProtectionEnabled',
-                           'amoledBlackEnabled', 'glassIntensity',
-                           'cornerStyle', 'fontStylePreference', 'tabularNumbersEnabled',
-                           'layoutDensity', 'reduceMotionEnabled', 'powerSavingModeEnabled', 'hapticFeedbackEnabled',
-                           'stealthOnLaunch',
-                           'liquidGlassLabEnabled', 'liquidGlassCornerRadiusDp', 'liquidGlassBlurRadiusDp',
-                           'liquidGlassRefractionStrength', 'liquidGlassEdgeFalloff', 'liquidGlassLensZoom',
-                           'liquidGlassRefractionCurve', 'liquidGlassChromaticDispersion', 'liquidGlassSpecularStrength',
-                           'liquidGlassTintAlpha', 'liquidGlassAccentGlowAlpha',
-                           'lastBackupTimestamp', 'createdAt', 'updatedAt'
-                         ]) &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(primaryKeys()) &&
                          isValidPrimaryCore(request.resource.data, userId) &&
                          isValidPrimaryPrefs(request.resource.data) &&
                          isValidPrimaryGlass(request.resource.data);
-
         allow delete: if isOwner(userId);
       }
 
       match /vault_settings/assets {
         allow get: if isOwner(userId);
-
         allow create: if isOwner(userId) &&
-                         request.resource.data.keys().hasAll([
-                           'userId', 'goldAssetHoldingsJson', 'binanceHoldingsJson', 'binancePricesJson',
-                           'binanceLastPriceSyncMillis', 'squareMarketSnapshotJson', 'squareLastPriceSyncMillis',
-                           'squareDailyBaselineJson', 'squarePinnedIdsJson', 'squareSyncIntervalMinutes',
-                           'squareEnabledSourceIdsJson', 'createdAt', 'updatedAt'
-                         ]) &&
-                         request.resource.data.keys().hasOnly([
-                           'userId', 'goldAssetHoldingsJson', 'binanceHoldingsJson', 'binancePricesJson',
-                           'binanceLastPriceSyncMillis', 'squareMarketSnapshotJson', 'squareLastPriceSyncMillis',
-                           'squareDailyBaselineJson', 'squarePinnedIdsJson', 'squareSyncIntervalMinutes',
-                           'squareEnabledSourceIdsJson', 'createdAt', 'updatedAt'
-                         ]) &&
+                         request.resource.data.keys().hasAll(assetsKeys()) &&
+                         request.resource.data.keys().hasOnly(assetsKeys()) &&
                          isValidVaultAssets(request.resource.data, userId);
-
         allow update: if isOwner(userId) &&
                          canKeepOrRepairMeta(resource.data, request.resource.data) &&
                          isValidVaultAssets(request.resource.data, userId) &&
-                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                           'userId', 'goldAssetHoldingsJson', 'binanceHoldingsJson', 'binancePricesJson',
-                           'binanceLastPriceSyncMillis', 'squareMarketSnapshotJson', 'squareLastPriceSyncMillis',
-                           'squareDailyBaselineJson', 'squarePinnedIdsJson', 'squareSyncIntervalMinutes',
-                           'squareEnabledSourceIdsJson', 'createdAt', 'updatedAt'
-                         ]);
-
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(assetsKeys());
         allow delete: if isOwner(userId);
       }
 
       match /vault_settings/sms_sync {
         allow get: if isOwner(userId);
-
         allow create: if isOwner(userId) &&
-                         request.resource.data.keys().hasAll([
-                           'userId', 'baridiMobSmsSyncEnabled', 'pendingSmsSuggestionsJson',
-                           'processedSmsKeysJson', 'smsSyncBaselineTimestampMillis',
-                           'latestSmsBalanceAmount', 'latestSmsBalanceUpdatedAt', 'smsBalanceHistoryJson',
-                           'detectedSmsTaxesJson', 'detectedFailedSmsTransactionsJson',
-                           'dismissedFailedSmsIdsJson', 'autoAddTaxesEnabled', 'autoAddTaxesBaselineMillis',
-                           'createdAt', 'updatedAt'
-                         ]) &&
-                         request.resource.data.keys().hasOnly([
-                           'userId', 'baridiMobSmsSyncEnabled', 'pendingSmsSuggestionsJson',
-                           'processedSmsKeysJson', 'smsSyncBaselineTimestampMillis',
-                           'latestSmsBalanceAmount', 'latestSmsBalanceUpdatedAt', 'smsBalanceHistoryJson',
-                           'detectedSmsTaxesJson', 'detectedFailedSmsTransactionsJson',
-                           'dismissedFailedSmsIdsJson', 'autoAddTaxesEnabled', 'autoAddTaxesBaselineMillis',
-                           'createdAt', 'updatedAt'
-                         ]) &&
+                         request.resource.data.keys().hasAll(smsSyncKeys()) &&
+                         request.resource.data.keys().hasOnly(smsSyncKeys()) &&
                          isValidVaultSmsSync(request.resource.data, userId);
-
         allow update: if isOwner(userId) &&
                          canKeepOrRepairMeta(resource.data, request.resource.data) &&
                          isValidVaultSmsSync(request.resource.data, userId) &&
-                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                           'userId', 'baridiMobSmsSyncEnabled', 'pendingSmsSuggestionsJson',
-                           'processedSmsKeysJson', 'smsSyncBaselineTimestampMillis',
-                           'latestSmsBalanceAmount', 'latestSmsBalanceUpdatedAt', 'smsBalanceHistoryJson',
-                           'detectedSmsTaxesJson', 'detectedFailedSmsTransactionsJson',
-                           'dismissedFailedSmsIdsJson', 'autoAddTaxesEnabled', 'autoAddTaxesBaselineMillis',
-                           'createdAt', 'updatedAt'
-                         ]);
-
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(smsSyncKeys());
         allow delete: if isOwner(userId);
       }
 
       match /vault_settings/secrets {
         allow get: if isOwner(userId);
-
         allow create: if isOwner(userId) &&
-                         request.resource.data.keys().hasAll([
-                           'userId', 'format', 'envelopeJson', 'createdAt', 'updatedAt'
-                         ]) &&
-                         request.resource.data.keys().hasOnly([
-                           'userId', 'format', 'envelopeJson', 'createdAt', 'updatedAt'
-                         ]) &&
+                         request.resource.data.keys().hasAll(secretsKeys()) &&
+                         request.resource.data.keys().hasOnly(secretsKeys()) &&
                          isValidVaultSecrets(request.resource.data, userId);
-
         allow update: if isOwner(userId) &&
                          canKeepOrRepairMeta(resource.data, request.resource.data) &&
                          isValidVaultSecrets(request.resource.data, userId) &&
-                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                           'userId', 'format', 'envelopeJson', 'createdAt', 'updatedAt'
-                         ]);
-
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(secretsKeys());
         allow delete: if isOwner(userId);
       }
 
       match /archived_sms/{smsDocId} {
         allow get: if isOwner(userId) && isValidId(smsDocId);
         allow list: if isOwner(userId);
-
-        allow create: if isOwner(userId) &&
-                         isValidId(smsDocId) &&
+        allow create: if isOwner(userId) && isValidId(smsDocId) &&
                          request.resource.data.keys().hasAll([
                            'userId', 'smsId', 'sender', 'encryptedRawBody',
                            'receivedAtMillis', 'capturedAtMillis', 'captureSource',
-                           'hasExplicitFeeKeyword', 'matchedRule', 'studyStatus',
-                           'createdAt', 'updatedAt'
+                           'hasExplicitFeeKeyword', 'matchedRule', 'studyStatus', 'createdAt', 'updatedAt'
                          ]) &&
-                         request.resource.data.keys().hasOnly([
-                           'userId', 'smsId', 'sender', 'encryptedRawBody',
-                           'receivedAtMillis', 'capturedAtMillis', 'captureSource',
-                           'extractedBalance', 'extractedTxAmount', 'extractedExpense',
-                           'hasExplicitFeeKeyword', 'matchedRule', 'studyStatus',
-                           'createdAt', 'updatedAt'
-                         ]) &&
+                         request.resource.data.keys().hasOnly(archivedSmsKeys()) &&
                          isValidArchivedSms(request.resource.data, userId);
-
-        allow update: if isOwner(userId) &&
-                         isValidId(smsDocId) &&
+        allow update: if isOwner(userId) && isValidId(smsDocId) &&
                          canKeepOrRepairMeta(resource.data, request.resource.data) &&
                          isValidArchivedSms(request.resource.data, userId) &&
-                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                           'userId', 'smsId', 'sender', 'encryptedRawBody',
-                           'receivedAtMillis', 'capturedAtMillis', 'captureSource',
-                           'extractedBalance', 'extractedTxAmount', 'extractedExpense',
-                           'hasExplicitFeeKeyword', 'matchedRule', 'studyStatus',
-                           'createdAt', 'updatedAt'
-                         ]);
-
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(archivedSmsKeys());
         allow delete: if isOwner(userId) && isValidId(smsDocId);
       }
 
       match /encrypted_backups/{backupId} {
         allow get: if isOwner(userId) && isValidId(backupId);
         allow list: if isOwner(userId);
-
-        allow create: if isOwner(userId) &&
-                         isValidId(backupId) &&
-                         request.resource.data.keys().hasAll([
-                           'userId', 'format', 'envelopeJson', 'appVersion', 'createdAt', 'updatedAt'
-                         ]) &&
-                         request.resource.data.keys().hasOnly([
-                           'userId', 'format', 'envelopeJson', 'appVersion', 'createdAt', 'updatedAt'
-                         ]) &&
+        allow create: if isOwner(userId) && isValidId(backupId) &&
+                         request.resource.data.keys().hasAll(encryptedBackupKeys()) &&
+                         request.resource.data.keys().hasOnly(encryptedBackupKeys()) &&
                          isValidEncryptedBackup(request.resource.data, userId);
-
-        allow update: if isOwner(userId) &&
-                         isValidId(backupId) &&
+        allow update: if isOwner(userId) && isValidId(backupId) &&
                          canKeepOrRepairMeta(resource.data, request.resource.data) &&
                          isValidEncryptedBackup(request.resource.data, userId) &&
-                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                           'userId', 'format', 'envelopeJson', 'appVersion', 'createdAt', 'updatedAt'
-                         ]);
-
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(encryptedBackupKeys());
         allow delete: if isOwner(userId) && isValidId(backupId);
       }
 
       match /vaultix/state {
         allow get: if isOwner(userId);
-
         allow create: if isOwner(userId) &&
-                         request.resource.data.keys().hasAll([
-                           'userId', 'schemaVersion', 'baseBalance', 'selectedCard',
-                           'card1', 'card2', 'transactions', 'vaultSummary',
-                           'encryptedSecretsEnvelope', 'themeMode', 'uiLang',
-                           'stealthMode', 'createdAt', 'updatedAt'
-                         ]) &&
-                         request.resource.data.keys().hasOnly([
-                           'userId', 'schemaVersion', 'baseBalance', 'selectedCard',
-                           'card1', 'card2', 'transactions', 'vaultSummary',
-                           'encryptedSecretsEnvelope', 'themeMode', 'uiLang',
-                           'stealthMode', 'createdAt', 'updatedAt'
-                         ]) &&
+                         request.resource.data.keys().hasAll(webStateKeys()) &&
+                         request.resource.data.keys().hasOnly(webStateKeys()) &&
                          isValidWebVaultState(request.resource.data, userId);
-
         allow update: if isOwner(userId) &&
                          canKeepOrRepairMeta(resource.data, request.resource.data) &&
                          isValidWebVaultState(request.resource.data, userId) &&
-                         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                           'userId', 'schemaVersion', 'baseBalance', 'selectedCard',
-                           'card1', 'card2', 'transactions', 'vaultSummary',
-                           'encryptedSecretsEnvelope', 'themeMode', 'uiLang',
-                           'stealthMode', 'createdAt', 'updatedAt'
-                         ]);
-
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(webStateKeys());
         allow delete: if isOwner(userId);
       }
     }
@@ -738,16 +590,13 @@ service cloud.firestore {
         (resource == null && isInitialDeveloperEmail(request.auth.token.email))
       );
       allow list: if false;
-
-      allow create: if isVerifiedAuth() &&
-                       isInitialDeveloperEmail(request.auth.token.email) &&
+      allow create: if isVerifiedAuth() && isInitialDeveloperEmail(request.auth.token.email) &&
                        request.resource.data.keys().hasAll(['developerEmail', 'updatedByUid', 'updatedAt']) &&
                        request.resource.data.keys().hasOnly(['developerEmail', 'updatedByUid', 'updatedAt']) &&
                        isValidDeveloperEmail(request.resource.data.developerEmail) &&
                        isInitialDeveloperEmail(request.resource.data.developerEmail) &&
                        request.resource.data.updatedByUid == request.auth.uid &&
                        isValidTimestamp(request.resource.data.updatedAt);
-
       allow update: if isVerifiedAuth() &&
                        resource.data.developerEmail is string &&
                        request.auth.token.email.lower() == resource.data.developerEmail.lower() &&
@@ -757,7 +606,6 @@ service cloud.firestore {
                        isValidDeveloperEmail(request.resource.data.developerEmail) &&
                        request.resource.data.updatedByUid == request.auth.uid &&
                        isValidTimestamp(request.resource.data.updatedAt);
-
       allow delete: if false;
     }
 
@@ -765,23 +613,17 @@ service cloud.firestore {
     match /app_users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isDeveloper());
       allow list: if isDeveloper();
-
-      allow create: if isOwner(userId) &&
-                       isValidId(userId) &&
+      allow create: if isOwner(userId) && isValidId(userId) &&
                        request.resource.data.keys().hasAll(['userId', 'appVersion', 'createdAt', 'lastSeenAt']) &&
                        request.resource.data.keys().hasOnly(['userId', 'appVersion', 'createdAt', 'lastSeenAt']) &&
                        isValidAppUser(request.resource.data, userId);
-
-      allow update: if isOwner(userId) &&
-                       isValidId(userId) &&
+      allow update: if isOwner(userId) && isValidId(userId) &&
                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['appVersion', 'lastSeenAt']) &&
                        request.resource.data.userId == resource.data.userId &&
                        request.resource.data.createdAt == resource.data.createdAt &&
                        request.resource.data.appVersion is string &&
-                       request.resource.data.appVersion.size() >= 1 &&
-                       request.resource.data.appVersion.size() <= 32 &&
+                       request.resource.data.appVersion.size() >= 1 && request.resource.data.appVersion.size() <= 32 &&
                        isValidTimestamp(request.resource.data.lastSeenAt);
-
       allow delete: if isOwner(userId) && isValidId(userId);
     }
 
@@ -789,27 +631,14 @@ service cloud.firestore {
     match /app_error_reports/{reportId} {
       allow get: if isDeveloper() && isValidId(reportId);
       allow list: if isDeveloper();
-
-      allow create: if request.auth != null &&
-                       isValidId(reportId) &&
-                       request.resource.data.keys().hasAll([
-                         'userId', 'errorType', 'message', 'stackTrace', 'source',
-                         'screen', 'appVersion', 'androidVersion', 'deviceModel',
-                         'fingerprint', 'status', 'createdAt', 'updatedAt'
-                       ]) &&
-                       request.resource.data.keys().hasOnly([
-                         'userId', 'errorType', 'message', 'stackTrace', 'source',
-                         'screen', 'appVersion', 'androidVersion', 'deviceModel',
-                         'fingerprint', 'status', 'createdAt', 'updatedAt'
-                       ]) &&
+      allow create: if request.auth != null && isValidId(reportId) &&
+                       request.resource.data.keys().hasAll(errorReportKeys()) &&
+                       request.resource.data.keys().hasOnly(errorReportKeys()) &&
                        isValidErrorReportCreate(request.resource.data);
-
-      allow update: if isDeveloper() &&
-                       isValidId(reportId) &&
+      allow update: if isDeveloper() && isValidId(reportId) &&
                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
                        request.resource.data.status in ['OPEN', 'RESOLVED'] &&
                        isValidTimestamp(request.resource.data.updatedAt);
-
       allow delete: if isDeveloper() && isValidId(reportId);
     }
   }

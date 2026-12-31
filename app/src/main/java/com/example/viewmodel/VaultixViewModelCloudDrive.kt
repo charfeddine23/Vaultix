@@ -23,6 +23,10 @@ import com.example.cloud.DriveBackupFileEntry
 import com.example.cloud.GoogleDriveBackupManager
 import com.example.cloud.GoogleDriveBackupPrefs
 import com.example.cloud.GoogleDriveBackupScheduler
+import com.example.cloud.getWebSyncPinActive
+import com.example.cloud.pullEncryptedBackupEnvelope
+import com.example.cloud.pushEncryptedBackupEnvelope
+import com.example.cloud.updateWebSyncPinState
 
 
 suspend fun VaultixViewModel.uploadEncryptedBackupToCloud(passphrase: String): Result<Unit> {

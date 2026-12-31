@@ -344,93 +344,37 @@ fun SquareScreen(
 
     @Composable
     fun TickerSheetSection() {
-        if (tickerRows.isEmpty()) {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                backgroundColor = colors.glassCard,
-                shape = RoundedCornerShape(dimens.cornerRadiusLg),
-                cornerRadius = dimens.cornerRadiusLg
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(dimens.cardPaddingLarge),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SearchOff,
-                        contentDescription = null,
-                        tint = colors.textMuted,
-                        modifier = Modifier.size(dimens.iconSizeXl)
-                    )
-                    Spacer(modifier = Modifier.height(dimens.spacingSm))
-                    Text(
-                        text = if (effectiveTabForTable == SquarePrimaryTab.FAVORITES) {
-                            if (isArabic) "لا توجد عناصر مثبتة في المفضلة بعد — اضغط على أي سطر لتثبيته" else "No favorites pinned yet — tap any row to pin"
-                        } else {
-                            if (isArabic) "لا توجد نتائج مطابقة للبحث" else "No matching gold or currency tickers"
-                        },
-                        color = colors.textSecondary,
-                        fontSize = typo.body,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        } else {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                backgroundColor = colors.glassCard,
-                borderColor = colors.glassBorderSubtle,
-                shape = RoundedCornerShape(dimens.cornerRadiusLg),
-                cornerRadius = dimens.cornerRadiusLg,
-                breathingGlow = false
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    tickerRows.forEachIndexed { index, row ->
-                        SquareExchangeTickerRow(
-                            row = row,
-                            venueFilter = venueFilter,
-                            isPinned = row.id in pinnedIds,
-                            isExpanded = expandedRowId == row.id,
-                            isArabic = isArabic,
-                            colors = colors,
-                            onRowClick = {
-                                expandedRowId = if (expandedRowId == row.id) null else row.id
-                            },
-                            onTogglePin = { onTogglePin(row.id) },
-                            onOpenInCalculator = {
-                                when (row) {
-                                    is SquareTickerRowModel.SpotGold -> {
-                                        converterIsGold = true
-                                        converterUsedGold = false
-                                        selectedKarat = 24
-                                    }
-                                    is SquareTickerRowModel.GoldKarat -> {
-                                        converterIsGold = true
-                                        converterUsedGold = row.item.isUsed
-                                        selectedKarat = row.item.karat
-                                    }
-                                    is SquareTickerRowModel.CurrencyFx -> {
-                                        converterIsGold = false
-                                        selectedCurrencyCode = row.rate.code
-                                    }
-                                }
-                                if (layoutInfo.columns < 2) {
-                                    primaryTab = SquarePrimaryTab.CALC
-                                }
-                            }
-                        )
-                        if (index < tickerRows.lastIndex) {
-                            HorizontalDivider(
-                                color = colors.glassBorderSubtle.copy(alpha = 0.42f),
-                                thickness = 0.6.dp,
-                                modifier = Modifier.padding(horizontal = dimens.cardPaddingSmall)
-                            )
-                        }
+        SquareTickerSheetCard(
+            tickerRows = tickerRows,
+            effectiveTabForTable = effectiveTabForTable,
+            venueFilter = venueFilter,
+            pinnedIds = pinnedIds,
+            expandedRowId = expandedRowId,
+            isArabic = isArabic,
+            onRowClick = { id -> expandedRowId = if (expandedRowId == id) null else id },
+            onTogglePin = onTogglePin,
+            onOpenInCalculator = { row ->
+                when (row) {
+                    is SquareTickerRowModel.SpotGold -> {
+                        converterIsGold = true
+                        converterUsedGold = false
+                        selectedKarat = 24
+                    }
+                    is SquareTickerRowModel.GoldKarat -> {
+                        converterIsGold = true
+                        converterUsedGold = row.item.isUsed
+                        selectedKarat = row.item.karat
+                    }
+                    is SquareTickerRowModel.CurrencyFx -> {
+                        converterIsGold = false
+                        selectedCurrencyCode = row.rate.code
                     }
                 }
+                if (layoutInfo.columns < 2) {
+                    primaryTab = SquarePrimaryTab.CALC
+                }
             }
-        }
+        )
     }
 
     val font = hubDisplayFont(isArabic)

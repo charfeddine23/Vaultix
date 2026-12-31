@@ -4,53 +4,36 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.CcpAccountEntry
 import com.example.data.DebtType
@@ -60,14 +43,11 @@ import com.example.data.TransactionType
 import com.example.data.VaultDisplayStateStore
 import com.example.data.VaultKeyEntry
 import com.example.sensor.RememberShakeDetector
-import com.example.sms.AlgPosteSmsInboxScanner
 import com.example.ui.components.GlassBackground
 import com.example.ui.components.LiquidGlassBackdropRecorder
-import com.example.ui.components.SidebarDrawer
 import com.example.ui.components.rememberLiquidGlassBackdropState
 import com.example.ui.theme.LiquidGlassTheme
 import com.example.ui.theme.LocalAdaptiveLayoutInfo
-import com.example.ui.theme.ProvideOpaqueSettingsSurface
 import com.example.update.AppUpdateManager
 import com.example.update.AppUpdateUiState
 import com.example.viewmodel.*
@@ -140,54 +120,16 @@ internal fun AuthenticatedVaultContent(
         allowOnboardingWindow = true
     }
 
-    DisposableEffect(lifecycleOwner, context, userSettings.baridiMobSmsSyncEnabled) {
-        var isInitialResume = true
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                if (!context.isHostActivityChangingConfigurations()) {
-                    viewModel.onAppBackgrounded()
-                }
-            } else if (event == Lifecycle.Event.ON_START) {
-                viewModel.onAppForegrounded()
-            } else if (event == Lifecycle.Event.ON_RESUME) {
-                val allowed = AppUpdateManager.canRequestPackageInstalls(context)
-                canInstallPackages = allowed
-                if (allowed) {
-                    when (pendingActionAfterInstallPerm) {
-                        "download" -> {
-                            pendingActionAfterInstallPerm = null
-                            viewModel.startUpdateDownload()
-                        }
-                        "install" -> {
-                            pendingActionAfterInstallPerm = null
-                            viewModel.installReadyUpdate(context)
-                        }
-                        "onboarding", "permissions_settings" -> {
-                            pendingActionAfterInstallPerm = null
-                        }
-                    }
-                }
-                if (isInitialResume) {
-                    isInitialResume = false
-                    return@LifecycleEventObserver
-                }
-                if (userSettings.hasCompletedPermissionsOnboarding && AlgPosteSmsInboxScanner.hasSmsPermissions(context)) {
-                    if (userSettings.baridiMobSmsSyncEnabled) {
-                        viewModel.scanAlgPosteSmsInbox(context, showFeedback = false)
-                    } else {
-                        viewModel.refreshCurrentBalanceOnlyFromInbox(context, showFeedback = false)
-                    }
-                }
-                viewModel.checkForUpdatesIfDueOnResume()
-                viewModel.refreshCryptoMarketPrices(force = false, showFeedback = false)
-                viewModel.refreshSquareMarketData(force = false, showFeedback = false)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
+    MainAppLifecycleObserver(
+        lifecycleOwner = lifecycleOwner,
+        context = context,
+        baridiMobSmsSyncEnabled = userSettings.baridiMobSmsSyncEnabled,
+        hasCompletedPermissionsOnboarding = userSettings.hasCompletedPermissionsOnboarding,
+        pendingActionAfterInstallPerm = pendingActionAfterInstallPerm,
+        onClearPendingAction = { pendingActionAfterInstallPerm = null },
+        onUpdateCanInstallPackages = { canInstallPackages = it },
+        viewModel = viewModel
+    )
 
     val installPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -417,93 +359,32 @@ internal fun AuthenticatedVaultContent(
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
-                ProvideOpaqueSettingsSurface {
-                    val drawerColors = LiquidGlassTheme.colors
-                    ModalDrawerSheet(
-                        drawerContainerColor = drawerColors.bgStart,
-                        modifier = Modifier
-                            .fillMaxWidth(0.84f)
-                            .widthIn(min = 272.dp, max = 336.dp)
-                    ) {
-                        val renderSettingsRouteContent: @Composable (
-                            route: String,
-                            navigateSettingsSubRoute: (String) -> Unit,
-                            closeDrawerIfNeeded: Boolean
-                        ) -> Unit = { route, navigateSettingsSubRoute, closeDrawerIfNeeded ->
-                            MainAppSettingsRouteContent(
-                                route = route,
-                                viewModel = viewModel,
-                                context = context,
-                                userSettings = userSettings,
-                                googleAuthState = googleAuthState,
-                                cloudSyncState = cloudSyncState,
-                                lastCloudSyncMillis = lastCloudSyncMillis,
-                                recordsCount = transactions.size + debts.size,
-                                isSigningOutWithCloudSync = isSigningOutWithCloudSync,
-                                googleDriveConfig = googleDriveConfig,
-                                developerConsoleState = developerConsoleState,
-                                navigateSettingsSubRoute = navigateSettingsSubRoute,
-                                onOpenInstallUnknownAppsSettings = ::openInstallUnknownAppsSettings,
-                                onReplayOnboardingWizard = {
-                                    if (closeDrawerIfNeeded) {
-                                        scope.launch { drawerState.close() }
-                                    }
-                                    forceShowPermissionsOnboarding = true
-                                },
-                                onAfterSignOut = {
-                                    if (closeDrawerIfNeeded) {
-                                        scope.launch { drawerState.close() }
-                                    }
-                                }
-                            )
-                        }
-                        SidebarDrawer(
-                            selectedRoute = currentRoute,
-                            onNavigate = { route ->
-                                if (route in settingsCategoryRoutes && currentRoute !in allSettingsRoutes) {
-                                    routeBeforeSettings = currentRoute
-                                }
-                                currentRoute = route
-                                scope.launch { drawerState.close() }
-                            },
-                            userSettings = userSettings,
-                            pendingSmsCount = pendingSmsSuggestions.size,
-                            updateUiState = updateUiState,
-                            onCheckForUpdates = {
-                                scope.launch { drawerState.close() }
-                                viewModel.checkForUpdates(manual = true)
-                            },
-                            onTogglePowerSaving = { enabled ->
-                                viewModel.setPowerSavingModeEnabled(enabled)
-                            },
-                            onBeforeExternalFlow = {
-                                viewModel.suppressNextAutoLockForExternalFlow()
-                            },
-                            googleAuthState = googleAuthState,
-                            isDeveloper = developerConsoleState.isDeveloper,
-                            openErrorReportsCount = maxOf(
-                                developerConsoleState.stats.openErrorsCount,
-                                developerConsoleState.reports.count { !it.isResolved }.toLong()
-                            ),
-                            resolvedErrorReportsCount = maxOf(
-                                developerConsoleState.stats.resolvedErrorsCount,
-                                developerConsoleState.reports.count { it.isResolved }.toLong()
-                            ),
-                            settingsSubRoute = drawerSettingsRoute,
-                            onOpenSettingsSubPage = { route ->
-                                drawerSettingsRoute = route
-                            },
-                            onBackFromSettingsSubPage = navigateBackInDrawerSettings,
-                            settingsSubPageContent = { subRoute ->
-                                renderSettingsRouteContent(
-                                    subRoute,
-                                    { childRoute -> drawerSettingsRoute = childRoute },
-                                    true
-                                )
-                            }
-                        )
-                    }
-                }
+                MainAppSettingsDrawerSheet(
+                    viewModel = viewModel,
+                    context = context,
+                    drawerState = drawerState,
+                    scope = scope,
+                    currentRoute = currentRoute,
+                    allSettingsRoutes = allSettingsRoutes,
+                    settingsCategoryRoutes = settingsCategoryRoutes,
+                    drawerSettingsRoute = drawerSettingsRoute,
+                    onSetDrawerSettingsRoute = { drawerSettingsRoute = it },
+                    onNavigateRoute = { currentRoute = it },
+                    onUpdateRouteBeforeSettings = { routeBeforeSettings = it },
+                    onBackFromSettingsSubPage = navigateBackInDrawerSettings,
+                    userSettings = userSettings,
+                    googleAuthState = googleAuthState,
+                    cloudSyncState = cloudSyncState,
+                    lastCloudSyncMillis = lastCloudSyncMillis,
+                    recordsCount = transactions.size + debts.size,
+                    isSigningOutWithCloudSync = isSigningOutWithCloudSync,
+                    googleDriveConfig = googleDriveConfig,
+                    developerConsoleState = developerConsoleState,
+                    pendingSmsCount = pendingSmsSuggestions.size,
+                    updateUiState = updateUiState,
+                    onOpenInstallUnknownAppsSettings = ::openInstallUnknownAppsSettings,
+                    onReplayOnboardingWizard = { forceShowPermissionsOnboarding = true }
+                )
             }
         ) {
                     // Main App Content adopts the chosen layoutDirection (RTL in Arabic, LTR in English)
@@ -576,70 +457,22 @@ internal fun AuthenticatedVaultContent(
                                     dockBackdropState.invalidateBackdrop()
                                 }
                                 val activeDockBackdrop = if (userSettings.powerSavingModeEnabled || isInOpaqueSettingsRoute) null else dockBackdropState
-                                val density = LocalDensity.current
                                 val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                                 val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                                 var rememberedNonHubTopPadding by remember { mutableStateOf(statusBarTopDp + 76.dp) }
                                 var rememberedHubBottomPadding by remember { mutableStateOf(navBarBottomDp + 84.dp) }
                                 var rememberedCardBottomPadding by remember { mutableStateOf(navBarBottomDp + 84.dp) }
-
-                                val collapseTravelPx = with(density) { 215.dp.toPx() }
-                                val revealTravelPx = with(density) { 115.dp.toPx() }
-                                var classicTopBarTargetCollapse by remember { mutableFloatStateOf(0f) }
-                                var measuredClassicTopBarHeightPx by remember { mutableIntStateOf(0) }
-                                LaunchedEffect(currentRoute, isInsideCard, isDrawerVisible) {
-                                    if (!isInsideCard || isDrawerVisible) {
-                                        classicTopBarTargetCollapse = 0f
-                                    }
-                                }
-                                val smoothedClassicTopBarCollapse by animateFloatAsState(
-                                    targetValue = if (!isInsideCard || isDrawerVisible) 0f else classicTopBarTargetCollapse,
-                                    animationSpec = if (!isInsideCard || isDrawerVisible || userSettings.reduceMotionEnabled || userSettings.powerSavingModeEnabled) {
-                                        snap()
-                                    } else {
-                                        spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = 480f
-                                        )
-                                    },
-                                    label = "classic_top_bar_smooth_collapse"
+                                val topBarCollapse = rememberClassicTopBarCollapseState(
+                                    currentRoute = currentRoute,
+                                    hubRoutes = hubRoutes,
+                                    isInsideCard = isInsideCard,
+                                    isDrawerVisible = isDrawerVisible,
+                                    reduceMotion = userSettings.reduceMotionEnabled || userSettings.powerSavingModeEnabled
                                 )
-                                val classicTopBarScrollConnection = remember(isInsideCard, collapseTravelPx, revealTravelPx) {
-                                    object : NestedScrollConnection {
-                                        override fun onPostScroll(
-                                            consumed: Offset,
-                                            available: Offset,
-                                            source: NestedScrollSource
-                                        ): Offset {
-                                            if (!isInsideCard || consumed.y == 0f) return Offset.Zero
-                                            classicTopBarTargetCollapse = if (consumed.y < 0f) {
-                                                // User swipes upward / scrolls down page -> fade & glide out slowly
-                                                (classicTopBarTargetCollapse - (consumed.y / collapseTravelPx)).coerceIn(0f, 1f)
-                                            } else {
-                                                // User pulls down / scrolls up -> return smoothly
-                                                (classicTopBarTargetCollapse - (consumed.y / revealTravelPx)).coerceIn(0f, 1f)
-                                            }
-                                            return Offset.Zero
-                                        }
-
-                                        override suspend fun onPostFling(
-                                            consumed: Velocity,
-                                            available: Velocity
-                                        ): Velocity {
-                                            if (!isInsideCard) return Velocity.Zero
-                                            val vy = consumed.y
-                                            classicTopBarTargetCollapse = when {
-                                                vy < -180f -> 1f
-                                                vy > 180f -> 0f
-                                                classicTopBarTargetCollapse >= 0.42f -> 1f
-                                                else -> 0f
-                                            }
-                                            return Velocity.Zero
-                                        }
-                                    }
-                                }
-                                val classicTopBarInteractionsEnabled = (currentRoute !in hubRoutes) &&
-                                    (!isInsideCard || smoothedClassicTopBarCollapse < 0.6f)
+                                val smoothedClassicTopBarCollapse = topBarCollapse.smoothedCollapse
+                                val measuredClassicTopBarHeightPx = topBarCollapse.measuredHeightPx
+                                val classicTopBarScrollConnection = topBarCollapse.scrollConnection
+                                val classicTopBarInteractionsEnabled = topBarCollapse.interactionsEnabled
                                 Scaffold(
                                     modifier = Modifier.weight(1f),
                                     containerColor = Color.Transparent,
@@ -655,7 +488,7 @@ internal fun AuthenticatedVaultContent(
                                                 activeDockBackdrop = activeDockBackdrop,
                                                 smoothedClassicTopBarCollapse = smoothedClassicTopBarCollapse,
                                                 measuredClassicTopBarHeightPx = measuredClassicTopBarHeightPx,
-                                                onMeasuredHeightPx = { measuredClassicTopBarHeightPx = it },
+                                                onMeasuredHeightPx = topBarCollapse.onMeasuredHeightPx,
                                                 classicTopBarInteractionsEnabled = classicTopBarInteractionsEnabled,
                                                 totalBalance = summary.totalBalance,
                                                 userSettings = userSettings,

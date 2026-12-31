@@ -179,73 +179,16 @@ fun SidebarDrawer(
             label = "drawer_settings_page_transition"
         ) { activeSubRoute ->
             if (activeSubRoute != null) {
-                val headerSpec = resolveDrawerSettingsHeader(
-                    route = activeSubRoute,
+                SidebarDrawerSubPageHost(
+                    activeSubRoute = activeSubRoute,
                     isArabic = isArabic,
                     strings = strings,
-                    isSignedIn = signedIn != null
+                    isSignedIn = signedIn != null,
+                    drawerSubPageDimens = drawerSubPageDimens,
+                    drawerSubPageLayoutInfo = drawerSubPageLayoutInfo,
+                    onBackFromSettingsSubPage = onBackFromSettingsSubPage,
+                    settingsSubPageContent = settingsSubPageContent
                 )
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = onBackFromSettingsSubPage,
-                            modifier = Modifier.testTag("drawer_settings_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = if (isArabic) "رجوع" else "Back",
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(headerSpec.tint.copy(alpha = 0.16f).solidOver(colors.bgStart)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = headerSpec.icon,
-                                contentDescription = null,
-                                tint = headerSpec.tint,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = headerSpec.title,
-                            color = colors.textPrimary,
-                            fontFamily = hubDisplayFont(isArabic),
-                            fontSize = 16.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 10.dp)
-                        )
-                    }
-                    HorizontalDivider(color = colors.glassBorderSubtle, thickness = 0.8.dp)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    ) {
-                        CompositionLocalProvider(
-                            LocalEdgeFadeOuterPadding provides PaddingValues(0.dp),
-                            LocalAdaptiveDimens provides drawerSubPageDimens,
-                            LocalAdaptiveLayoutInfo provides drawerSubPageLayoutInfo
-                        ) {
-                            settingsSubPageContent(activeSubRoute)
-                        }
-                    }
-                }
             } else {
         Column(
             modifier = Modifier
@@ -257,45 +200,13 @@ fun SidebarDrawer(
             Spacer(modifier = Modifier.height(16.dp))
 
             // 1. Royal Indigo Brand Header Card matching Aura identity
-            AuraHeroSurfaceCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    VaultixLogoContainer(
-                        size = 48.dp,
-                        cornerRadius = 15.dp,
-                        padding = 5.dp
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = APP_NAME,
-                            color = Color.White,
-                            fontFamily = hubDisplayFont(isArabic),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.4.sp
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val accountBadge = signedIn?.displayName?.takeIf { it.isNotBlank() }
-                            ?: userSettings.localUsername.takeIf { it.isNotBlank() }
-                            ?: if (isArabic) "الوضع الضيف" else "Guest Mode"
-                        Text(
-                            text = accountBadge,
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontFamily = hubDisplayFont(isArabic),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+            val accountBadge = signedIn?.displayName?.takeIf { it.isNotBlank() }
+                ?: userSettings.localUsername.takeIf { it.isNotBlank() }
+                ?: if (isArabic) "الوضع الضيف" else "Guest Mode"
+            SidebarDrawerBrandHeader(
+                isArabic = isArabic,
+                accountBadge = accountBadge
+            )
 
             Spacer(modifier = Modifier.height(20.dp))
 
@@ -712,125 +623,11 @@ fun SidebarDrawer(
             Spacer(modifier = Modifier.height(14.dp))
 
             // 5. Dynamic Developer Footer & App Info Card
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-                    .testTag("drawer_developer_card"),
-                backgroundColor = colors.glassSurface,
-                shape = RoundedCornerShape(18.dp),
-                onClick = { onOpenSettingsSubPage("settings_developer") }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        VaultixLogoContainer(
-                            size = 42.dp,
-                            cornerRadius = 13.dp,
-                            padding = 4.dp
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = colors.adaptiveEmerald,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = isolateLtr("Developed by: $DEVELOPER_NAME"),
-                                    color = colors.textPrimary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = isolateLtr("v$APP_VERSION"),
-                                    color = colors.primaryNeon,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "•",
-                                    color = colors.textMuted,
-                                    fontSize = 11.sp
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "${strings.updatedLabel}: ${strings.buildDate}",
-                                    color = colors.textMuted,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = colors.textMuted,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.adaptiveEmerald.copy(alpha = 0.13f).solidOver(colors.glassSurface))
-                            .border(1.dp, colors.adaptiveEmerald.copy(alpha = 0.42f).solidOver(colors.glassSurface), RoundedCornerShape(12.dp))
-                            .clickable {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Intent.ACTION_VIEW,
-                                            Uri.parse(DEVELOPER_CONTACT_URL)
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                            .testTag("drawer_developer_whatsapp_link"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        WhatsAppLogoIcon(
-                            tint = colors.adaptiveEmerald,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = isolateLtr(DEVELOPER_CONTACT_TITLE),
-                            color = colors.adaptiveEmerald,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            tint = colors.adaptiveEmerald,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-            }
+            SidebarDrawerDeveloperFooter(
+                context = context,
+                strings = strings,
+                onOpenDeveloperInfo = { onOpenSettingsSubPage("settings_developer") }
+            )
         }
             }
         }
